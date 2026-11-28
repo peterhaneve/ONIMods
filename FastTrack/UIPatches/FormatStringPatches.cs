@@ -242,7 +242,9 @@ namespace PeterHan.FastTrack.UIPatches {
 				// The format is always F1 now in the base game apparently
 				string tmp = text.AppendSimpleFormat(format, seconds / Constants.
 					SECONDS_PER_CYCLE).ToString();
-				text.Clear().Append(STRINGS.UI.FORMATDAY).Replace("{0:F1}", tmp);
+				// U60 changed FORMATDAY from "{0:F1}" to "{0}", so accept either one
+				text.Clear().Append(STRINGS.UI.FORMATDAY).Replace("{0:F1}", tmp).
+					Replace("{0}", tmp);
 			} else {
 				seconds.ToRyuHardString(text, 0);
 				text.Append("s");

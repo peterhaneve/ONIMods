@@ -110,7 +110,7 @@ namespace PeterHan.FastTrack {
 		/// <param name="value">The value to substitute for "{0}".</param>
 		/// <returns>The formatted string.</returns>
 		public static string Format(this LocString str, string value) {
-			return str.text.Replace("{0}", value);
+			return FormatArg0(str.text, value);
 		}
 
 		/// <summary>
@@ -120,7 +120,26 @@ namespace PeterHan.FastTrack {
 		/// <param name="value">The value to substitute for "{0}".</param>
 		/// <returns>The formatted string.</returns>
 		public static string Format(this StringEntry str, string value) {
-			return str.String.Replace("{0}", value);
+			return FormatArg0(str.String, value);
+		}
+
+		/// <summary>
+		/// Substitutes the first format argument, either "{0}" or a "{0:...}" placeholder
+		/// with a format specifier, since templates can switch between the two styles
+		/// across game updates.
+		/// </summary>
+		/// <param name="template">The template string.</param>
+		/// <param name="value">The value to substitute for "{0}".</param>
+		/// <returns>The formatted string.</returns>
+		internal static string FormatArg0(string template, string value) {
+			int start;
+			while ((start = template.IndexOf("{0:", StringComparison.Ordinal)) >= 0) {
+				int end = template.IndexOf('}', start);
+				if (end < 0)
+					break;
+				template = template.Substring(0, start) + "{0}" + template.Substring(end + 1);
+			}
+			return template.Replace("{0}", value);
 		}
 
 		/// <summary>
