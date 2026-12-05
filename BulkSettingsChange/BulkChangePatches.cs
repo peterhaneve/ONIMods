@@ -73,7 +73,7 @@ namespace PeterHan.BulkSettingsChange {
 			new PLocalization().Register();
 			new PPatchManager(harmony).RegisterPatchClass(typeof(BulkChangePatches));
 			BulkChangeAction = new PActionManager().CreateAction(BulkChangeStrings.ACTION_KEY,
-				BulkChangeStrings.ACTION_TITLE, new PKeyBinding(KKeyCode.Q));
+				BulkChangeStrings.ACTION_TITLE, new PKeyBinding(KKeyCode.Q, Modifier.Shift));
 			new PVersionCheck().Register(this, new SteamVersionChecker());
 		}
 

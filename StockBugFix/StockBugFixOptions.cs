@@ -47,6 +47,7 @@ namespace PeterHan.StockBugFix {
 		/// </summary>
 		[Option("Minimum Output Temperatures", "Corrects the minimum output exhaust temperatures of many generators.")]
 		[JsonProperty]
+		[RequireVersion(763796U, false)]
 		public bool MinOutputTemperature { get; set; }
 
 		/// <summary>
@@ -74,9 +75,8 @@ namespace PeterHan.StockBugFix {
 		}
 
 		public override string ToString() {
-			return "StockBugFixOptions[fixOverheat={0},foodChoreType={1},fixTraits={2},delayModsMenu={3},minOutput={4}]".F(
-				FixOverheat, StoreFoodChoreType, FixTraits, DelayModsMenu,
-				MinOutputTemperature);
+			return "StockBugFixOptions[fixOverheat={0},foodChoreType={1},fixTraits={2},delayModsMenu={3}]".F(
+				FixOverheat, StoreFoodChoreType, FixTraits, DelayModsMenu);
 		}
 	}
 

@@ -448,6 +448,8 @@ namespace PeterHan.StockBugFix {
 
 	/// <summary>
 	/// Applied to EnergyGenerator to use the correct building output temperature.
+	/// 
+	/// TODO Remove when versions prior to U60-763796 no longer need to be supported
 	/// </summary>
 	[HarmonyPatch(typeof(EnergyGenerator), "Emit")]
 	public static class EnergyGenerator_Emit_Patch {
@@ -455,7 +457,8 @@ namespace PeterHan.StockBugFix {
 		/// Allow this patch to be turned off in the config.
 		/// </summary>
 		internal static bool Prepare() {
-			return StockBugFixOptions.Instance.MinOutputTemperature;
+			return StockBugFixOptions.Instance.MinOutputTemperature && PUtil.GameVersion <
+				763796U;
 		}
 
 		/// <summary>

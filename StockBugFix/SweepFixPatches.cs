@@ -27,8 +27,12 @@ using System.Reflection.Emit;
 namespace PeterHan.StockBugFix {
 	/// <summary>
 	/// Fixes a variety of bugs with Sweep chores.
+	/// 
+	/// TODO Remove when versions prior to U60-763796 no longer need to be supported
 	/// </summary>
 	internal static class SweepFixPatches {
+		internal const uint MAX_VERSION = 763796U;
+
 		private static readonly BindingFlags METHOD_FLAGS = BindingFlags.DeclaredOnly |
 			BindingFlags.Instance | PPatchTools.BASE_FLAGS;
 
@@ -61,19 +65,22 @@ namespace PeterHan.StockBugFix {
 		/// Manually applies the patch to fix Yellow Alert sweep errands being categorized as
 		/// priority 0.
 		/// </summary>
-		/// <param name="harmony"></param>
+		/// <param name="harmony">The Harmony instance to use for patching.</param>
 		internal static void ApplyTopPriorityPatch(Harmony harmony) {
-			if (SC != null) {
-				var target = SC.GetNestedType("<>c", METHOD_FLAGS)?.GetMethodSafe(
-					"<.cctor>b__5_0", false, SC, SC) ?? SC.GetNestedType("Comparer",
-					METHOD_FLAGS)?.GetMethodSafe(nameof(IComparer<int>.Compare), false, SC, SC);
-				if (target == null)
-					PUtil.LogWarning("Unable to patch Top Priority sweep errands");
-				else
-					harmony.Patch(target, transpiler: new HarmonyMethod(typeof(SweepFixPatches),
-						nameof(TranspileClearComparer)));
-			} else
-				PUtil.LogWarning("SortedClearable type not found");
+			if (PUtil.GameVersion < MAX_VERSION) {
+				if (SC != null) {
+					var target = SC.GetNestedType("<>c", METHOD_FLAGS)?.GetMethodSafe(
+						"<.cctor>b__5_0", false, SC, SC) ?? SC.GetNestedType("Comparer",
+						METHOD_FLAGS)?.GetMethodSafe(nameof(IComparer<int>.Compare), false,
+						SC, SC);
+					if (target == null)
+						PUtil.LogWarning("Unable to patch Top Priority sweep errands");
+					else
+						harmony.Patch(target, transpiler: new HarmonyMethod(
+							typeof(SweepFixPatches), nameof(TranspileClearComparer)));
+				} else
+					PUtil.LogWarning("SortedClearable type not found");
+			}
 		}
 
 		[PLibMethod(RunAt.AfterDbInit)]
@@ -84,7 +91,7 @@ namespace PeterHan.StockBugFix {
 		/// <summary>
 		/// Transpiles the SortedClearable sorting method to properly use the priority class.
 		/// </summary>
-		/// <param name="method">The method to transile.</param>
+		/// <param name="method">The method to transpile.</param>
 		/// <param name="generator">The IL generator to use for label generation.</param>
 		/// <returns>The transpiled method.</returns>
 		private static IEnumerable<CodeInstruction> TranspileClearComparer(
@@ -141,6 +148,10 @@ namespace PeterHan.StockBugFix {
 		/// </summary>
 		[HarmonyPatch]
 		public static class ClearableManager_CollectChores_Patch {
+			internal static bool Prepare() {
+				return PUtil.GameVersion < MAX_VERSION;
+			}
+
 			/// <summary>
 			/// Finds the private class and method to patch.
 			/// </summary>
@@ -173,6 +184,10 @@ namespace PeterHan.StockBugFix {
 		/// </summary>
 		[HarmonyPatch]
 		public static class FetchManager_FetchablesByPrefabId_Patch {
+			internal static bool Prepare() {
+				return PUtil.GameVersion < MAX_VERSION;
+			}
+
 			/// <summary>
 			/// Finds multiple methods to patch.
 			/// </summary>
