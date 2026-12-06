@@ -33,6 +33,14 @@ namespace PeterHan.FastTrack.UIPatches {
 	/// </summary>
 	public sealed class VitalsPanelWrapper : IDisposable {
 		/// <summary>
+		/// U60 reworked MinionVitalsPanel (new optional plant condition container and
+		/// IPlantCheckBoxOptionalCondition, cached amount/attribute lines), and this
+		/// replacement showed plant-only conditions on Duplicants, so it is disabled and the
+		/// vanilla panel is used instead.
+		/// </summary>
+		internal static bool Enabled => false;
+
+		/// <summary>
 		/// The singleton instance of this class.
 		/// </summary>
 		internal static VitalsPanelWrapper Instance { get; private set; }
@@ -57,7 +65,8 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// </summary>
 		internal static void Init() {
 			Cleanup();
-			Instance = new VitalsPanelWrapper();
+			if (Enabled)
+				Instance = new VitalsPanelWrapper();
 		}
 
 		/// <summary>
@@ -501,7 +510,8 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// </summary>
 		[HarmonyPatch(typeof(MinionVitalsPanel), nameof(MinionVitalsPanel.Init))]
 		internal static class Init_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.SideScreenOpts;
+			internal static bool Prepare() => Enabled && FastTrackOptions.Instance.
+				SideScreenOpts;
 
 			/// <summary>
 			/// Applied after Init runs.
@@ -520,7 +530,8 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// </summary>
 		[HarmonyPatch(typeof(MinionVitalsPanel), nameof(MinionVitalsPanel.Refresh))]
 		internal static class Refresh_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.SideScreenOpts;
+			internal static bool Prepare() => Enabled && FastTrackOptions.Instance.
+				SideScreenOpts;
 
 			/// <summary>
 			/// Applied before Refresh runs.
