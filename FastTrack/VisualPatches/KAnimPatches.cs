@@ -130,10 +130,9 @@ namespace PeterHan.FastTrack.VisualPatches {
 			Transform transform;
 			var batch = instance.batch;
 			var visType = instance.visibilityType;
-			bool visible = instance.IsVisible();
+			bool visible = instance.IsVisible(), active = instance.IsActive();
 			// Check if moved, do this even if offscreen as it may move the anim on screen
 			if (batch != null && (transform = instance.transform).hasChanged) {
-				var lastChunk = instance.lastChunkXY;
 				Vector3 pos = transform.position, posWithOffset = pos + instance.Offset;
 				float z = pos.z;
 				bool always = visType == KAnimControllerBase.VisibilityType.Always;
@@ -144,21 +143,23 @@ namespace PeterHan.FastTrack.VisualPatches {
 						z))
 					batch.OverrideZ(z);
 				instance.lastPos = posWithOffset;
-				// This is basically GetCellXY() with less accesses to __instance.transform
-				var cellCoords = Grid.CellSizeInMeters == 0.0f ? new Vector2I(
-					(int)posWithOffset.x, (int)posWithOffset.y) : Grid.PosToXY(posWithOffset);
-				if (!always && lastChunk != KBatchedAnimUpdater.INVALID_CHUNK_ID &&
-						KAnimBatchManager.CellXYToChunkXY(cellCoords) != lastChunk) {
-					// Re-register in a different batch
-					instance.DeRegister();
-					instance.Register();
-				} else if (visible || always)
+				if (!always) {
 					// Only set dirty if it is on-screen now - changing visible sets dirty
 					// If it moved into a different chunk, Register sets dirty
-					instance.SetDirty();
+					if (!active)
+						instance.DeRegister();
+					else if (!KAnimBatchManager.Instance().batchSets.TryGetValue(
+							BatchKey.Create(instance), out var batchSet) ||
+							batchSet != batch.batchset) {
+						// Re-register in a different batch
+						instance.DeRegister();
+						instance.Register();
+					}
+				}
+				instance.SetDirty();
 			}
 			// If it has a batch, and is active
-			if (instance.batchGroupID != KAnimBatchManager.NO_BATCH) {
+			if (instance.batchGroupID != KAnimBatchManager.NO_BATCH && active) {
 				var anim = instance.curAnim;
 				var mode = instance.mode;
 				bool force = instance.forceRebuild, stopped = instance.stopped;
@@ -180,6 +181,7 @@ namespace PeterHan.FastTrack.VisualPatches {
 							aem.SetElapsedTime(handle, t);
 					}
 					instance.UpdateFrame(t);
+					instance.synchronizer?.SyncTime();
 					// Time can be mutated by UpdateFrame
 					if (!stopped && mode != KAnim.PlayMode.Paused)
 						instance.SetElapsedTime(instance.elapsedTime + increment);

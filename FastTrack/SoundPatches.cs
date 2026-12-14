@@ -284,6 +284,8 @@ namespace PeterHan.FastTrack {
 			yield return typeof(AudioMixer).GetMethodSafe(nameof(AudioMixer.
 				SetSnapshotParameter), false, typeof(string), typeof(string), typeof(float),
 				typeof(bool));
+			yield return typeof(AudioMixer).GetMethodSafe(nameof(AudioMixer.
+				StopAll), false, typeof(FMOD.Studio.STOP_MODE));
 			yield return typeof(ConduitFlowVisualizer).GetMethodSafe(nameof(
 				ConduitFlowVisualizer.AddAudioSource), false, PPatchTools.AnyArguments);
 			yield return typeof(ConduitFlowVisualizer).GetMethodSafe(nameof(
@@ -369,7 +371,7 @@ namespace PeterHan.FastTrack {
 	/// <summary>
 	/// Applied to AudioMixer to turn off sound completely.
 	/// </summary>
-	[HarmonyPatch(typeof(AudioMixer), nameof(AudioMixer.Stop), typeof(HashedString),
+	[HarmonyPatch(typeof(AudioMixer), nameof(AudioMixer.Stop), typeof(FMOD.GUID),
 		typeof(FMOD.Studio.STOP_MODE))]
 	public static class AudioMixer_Stop_Patch {
 		internal static bool Prepare() => FastTrackOptions.Instance.DisableSound;

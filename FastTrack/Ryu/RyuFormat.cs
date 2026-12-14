@@ -67,6 +67,45 @@ namespace Ryu {
 		}
 
 		/// <summary>
+		/// Converts a double precision floating point number to a string.
+		/// </summary>
+		/// <param name="result">The location where the result will be placed.</param>
+		/// <param name="value">The value to format.</param>
+		/// <param name="precision">The precision to output when formatting.</param>
+		/// <param name="options">The format mode to use.</param>
+		/// <param name="provider">The provider used to determine how the value will be
+		/// formatted.</param>
+		public static void ToString(ref KleiStringBuilder result, double value, int precision,
+				RyuFormatOptions options = RyuFormatOptions.RoundtripMode,
+				IFormatProvider provider = null) {
+			var info = RyuUtils.GetFormatInfo(provider);
+			// Step 1: Decode the floating-point number, and unify normalized and subnormal
+			// cases
+			bool ieeeSign = RyuFloat64.Decode(value, out ulong ieeeMantissa,
+				out uint ieeeExponent);
+			bool mZero = ieeeMantissa == 0UL;
+
+			// Case distinction; exit early for the easy cases
+			if (ieeeExponent == RyuFloat64.EXPONENT_MASK)
+				RyuUtils.GenerateSpecial(ref result, ieeeSign, !mZero, info);
+			else if (mZero && ieeeExponent == 0UL)
+				RyuUtils.GenerateZero(ref result, ieeeSign, precision, options, info);
+			else if ((options & RyuFormatOptions.RoundtripMode) != 0)
+				new RyuFloat64(ieeeSign, ieeeMantissa, ieeeExponent).ToRoundtripString(
+					ref result, options, info);
+			else {
+				if (ieeeSign)
+					result.Append(info.NegativeSign);
+				if ((options & RyuFormatOptions.ExponentialMode) != 0)
+					Float64ToString.ToExponentialString(ref result, ieeeMantissa, ieeeExponent,
+						precision, options, info);
+				else
+					Float64ToString.ToFixedString(ref result, ieeeMantissa, ieeeExponent,
+						precision, options, info);
+			}
+		}
+
+		/// <summary>
 		/// Converts a single precision floating point number to a string.
 		/// </summary>
 		/// <param name="result">The location where the result will be placed.</param>
@@ -93,6 +132,35 @@ namespace Ryu {
 			else if ((options & RyuFormatOptions.RoundtripMode) != 0)
 				new RyuFloat32(ieeeSign, ieeeMantissa, ieeeExponent).ToRoundtripString(result,
 					options, info);
+		}
+		
+		/// <summary>
+		/// Converts a single precision floating point number to a string.
+		/// </summary>
+		/// <param name="result">The location where the result will be placed.</param>
+		/// <param name="value">The value to format.</param>
+		/// <param name="precision">The precision to output when formatting.</param>
+		/// <param name="options">The format mode to use.</param>
+		/// <param name="provider">The provider used to determine how the value will be
+		/// formatted.</param>
+		public static void ToString(ref KleiStringBuilder result, float value, int precision,
+				RyuFormatOptions options = RyuFormatOptions.RoundtripMode,
+				IFormatProvider provider = null) {
+			var info = RyuUtils.GetFormatInfo(provider);
+			// Step 1: Decode the floating-point number, and unify normalized and subnormal
+			// cases
+			bool ieeeSign = RyuFloat32.Decode(value, out uint ieeeMantissa,
+				out uint ieeeExponent);
+
+			// Case distinction; exit early for the easy cases
+			bool mZero = ieeeMantissa == 0UL;
+			if (ieeeExponent == RyuFloat32.EXPONENT_MASK)
+				RyuUtils.GenerateSpecial(ref result, ieeeSign, !mZero, info);
+			else if (mZero && ieeeExponent == 0UL)
+				RyuUtils.GenerateZero(ref result, ieeeSign, precision, options, info);
+			else if ((options & RyuFormatOptions.RoundtripMode) != 0)
+				new RyuFloat32(ieeeSign, ieeeMantissa, ieeeExponent).ToRoundtripString(
+					ref result, options, info);
 		}
 	}
 

@@ -16,7 +16,6 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
-using HarmonyLib;
 using Klei.AI;
 using System;
 using System.Collections.Generic;
@@ -80,25 +79,6 @@ namespace PeterHan.FastTrack.UIPatches {
 		}
 
 		/// <summary>
-		/// Adds the matching descriptors to the full list.
-		/// </summary>
-		/// <param name="descriptors">The location where the descriptors will be added.</param>
-		/// <param name="toAdd">The descriptors to be added.</param>
-		/// <param name="simpleScreen">Whether the descriptors are to be shown in the
-		/// simplified info screen.</param>
-		private static void AddDescriptors(this ICollection<Descriptor> descriptors,
-				IList<Descriptor> toAdd, bool simpleScreen) {
-			if (toAdd != null) {
-				int n = toAdd.Count;
-				for (int i = 0; i < n; i++) {
-					var descriptor = toAdd[i];
-					if (simpleScreen || !descriptor.onlyForSimpleInfoScreen)
-						descriptors.Add(descriptor);
-				}
-			}
-		}
-		
-		/// <summary>
 		/// Adds the modifiers to the tooltip.
 		/// </summary>
 		/// <param name="modifiers">The modifiers to add.</param>
@@ -116,57 +96,13 @@ namespace PeterHan.FastTrack.UIPatches {
 		}
 
 		/// <summary>
-		/// Adds components that can provide descriptors from a state machine.
-		/// </summary>
-		/// <param name="smc">The state machine controller to examine.</param>
-		/// <param name="descComponents">The location where the descriptor components will be added.</param>
-		private static void AddStateMachineDescriptors(this StateMachineController smc,
-				ICollection<IGameObjectEffectDescriptor> descComponents) {
-			if (smc.defHandle.IsValid()) {
-				// Avoid allocating another list
-				var defs = smc.cmpdef.defs;
-				int n = defs.Count;
-				for (int i = 0; i < n; i++) {
-					var baseDef = defs[i];
-					if (baseDef is IGameObjectEffectDescriptor descriptor)
-						descComponents.Add(descriptor);
-				}
-			}
-		}
-		
-		/// <summary>
-		/// Adds all descriptors to the specified list.
-		/// </summary>
-		/// <param name="go">The game object to describe.</param>
-		/// <param name="simpleScreen">Whether the descriptors are to be shown in the
-		/// simplified info screen.</param>
-		/// <param name="descriptors">The location where the descriptors will be added.</param>
-		internal static void GetAllDescriptors(GameObject go, bool simpleScreen,
-				ICollection<Descriptor> descriptors) {
-			var comps = ListPool<IGameObjectEffectDescriptor, DescriptorSorter>.Allocate();
-			go.GetComponents(comps);
-			if (go.TryGetComponent(out StateMachineController smc))
-				smc.AddStateMachineDescriptors(comps);
-			comps.Sort(DescriptorSorter.Instance);
-			int n = comps.Count;
-			for (int i = 0; i < n; i++)
-				descriptors.AddDescriptors(comps[i].GetDescriptors(go), simpleScreen);
-			comps.Recycle();
-			if (go.TryGetComponent(out KPrefabID prefabID)) {
-				descriptors.AddDescriptors(prefabID.AdditionalRequirements,
-					simpleScreen);
-				descriptors.AddDescriptors(prefabID.AdditionalEffects, simpleScreen);
-			}
-		}
-
-		/// <summary>
 		/// Filters the descriptors for effects.
 		/// </summary>
 		/// <param name="desc">All descriptors of the active game object.</param>
 		/// <param name="simpleScreen">Whether the descriptors are to be shown in the
 		/// simplified info screen.</param>
 		/// <returns>The matching effect descriptors.</returns>
-		internal static IList<Descriptor> GetGameObjectEffects(IList<Descriptor> desc,
+		internal static List<Descriptor> GetGameObjectEffects(IList<Descriptor> desc,
 				bool simpleScreen) {
 			var descriptors = EFFECT_DESCRIPTORS;
 			int n = desc.Count;
@@ -185,7 +121,7 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// </summary>
 		/// <param name="desc">All descriptors of the active game object.</param>
 		/// <returns>The matching requirement descriptors.</returns>
-		internal static IList<Descriptor> GetRequirements(IList<Descriptor> desc) {
+		internal static List<Descriptor> GetRequirements(IList<Descriptor> desc) {
 			var descriptors = EFFECT_DESCRIPTORS;
 			int n = desc.Count;
 			descriptors.Clear();
@@ -224,233 +160,6 @@ namespace PeterHan.FastTrack.UIPatches {
 			var dt = desc.type;
 			return dt == Descriptor.DescriptorType.Effect || dt == Descriptor.DescriptorType.
 				DiseaseSource;
-		}
-
-		/// <summary>
-		/// Applied to GameUtil to reuse a list for getting descriptors.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetAllDescriptors))]
-		internal static class GetAllDescriptors_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.AllocOpts;
-
-			/// <summary>
-			/// Applied before GetAllDescriptors runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(GameObject go, bool simpleInfoScreen,
-					ref List<Descriptor> __result) {
-				var descriptors = ALL_DESCRIPTORS;
-				descriptors.Clear();
-				GetAllDescriptors(go, simpleInfoScreen, descriptors);
-				__result = descriptors;
-				return false;
-			}
-		}
-
-		/// <summary>
-		/// Applied to GameUtil to reuse a list for getting effect descriptors.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetEffectDescriptors))]
-		internal static class GetEffectDescriptors_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.AllocOpts;
-
-			/// <summary>
-			/// Applied before GetEffectDescriptors runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(List<Descriptor> descriptors,
-					ref List<Descriptor> __result) {
-				var filtered = EFFECT_DESCRIPTORS;
-				int n = descriptors.Count;
-				filtered.Clear();
-				for (int i = 0; i < n; i++) {
-					var descriptor = descriptors[i];
-					if (descriptor.IsEffectDescriptor()) {
-						descriptor.IncreaseIndent();
-						filtered.Add(descriptor);
-					}
-				}
-				__result = filtered;
-				return false;
-			}
-		}
-
-		/// <summary>
-		/// Applied to GameUtil to reuse a list for getting game object effects.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetGameObjectEffects))]
-		internal static class GetGameObjectEffects_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.AllocOpts;
-
-			/// <summary>
-			/// Applied before GetGameObjectEffects runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(GameObject go, bool simpleInfoScreen,
-					ref List<Descriptor> __result) {
-				var descriptors = EFFECT_DESCRIPTORS;
-				var comps = ListPool<IGameObjectEffectDescriptor, DescriptorSorter>.Allocate();
-				descriptors.Clear();
-				go.GetComponents(comps);
-				if (go.TryGetComponent(out StateMachineController smc))
-					smc.AddStateMachineDescriptors(comps);
-				comps.Sort(DescriptorSorter.Instance);
-				int n = comps.Count;
-				for (int i = 0; i < n; i++) {
-					var toAdd = comps[i].GetDescriptors(go);
-					if (toAdd != null) {
-						int nd = toAdd.Count;
-						for (int j = 0; j < nd; j++) {
-							var descriptor = toAdd[j];
-							if ((simpleInfoScreen || !descriptor.onlyForSimpleInfoScreen) &&
-								descriptor.IsEffectDescriptor())
-								descriptors.Add(descriptor);
-						}
-					}
-				}
-				comps.Recycle();
-				if (go.TryGetComponent(out KPrefabID prefabID))
-					descriptors.AddDescriptors(prefabID.AdditionalEffects, simpleInfoScreen);
-				__result = descriptors;
-				return false;
-			}
-		}
-
-		/// <summary>
-		/// Applied to GameUtil to reuse a list for getting plant effect descriptors.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetPlantEffectDescriptors))]
-		internal static class GetPlantEffectDescriptors_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.AllocOpts;
-
-			/// <summary>
-			/// Applied before GetPlantEffectDescriptors runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(GameObject go, ref List<Descriptor> __result) {
-				var descriptors = PLANT_DESCRIPTORS;
-				descriptors.Clear();
-				if (go.TryGetComponent(out Growing _)) {
-					var allDescriptors = ALL_DESCRIPTORS;
-					bool added = false;
-					allDescriptors.Clear();
-					GetAllDescriptors(go, false, allDescriptors);
-					int n = allDescriptors.Count;
-					for (int i = 0; i < n; i++) {
-						var descriptor = allDescriptors[i];
-						if (descriptor.IsEffectDescriptor()) {
-							if (!added) {
-								descriptors.Add(plantEffects);
-								added = true;
-							}
-							descriptor.IncreaseIndent();
-							descriptors.Add(descriptor);
-						}
-					}
-				}
-				__result = descriptors;
-				return false;
-			}
-		}
-
-		/// <summary>
-		/// Applied to GameUtil to reuse a list for getting plant effect descriptors.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetPlantLifeCycleDescriptors))]
-		internal static class GetPlantLifeCycleDescriptors_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.AllocOpts;
-
-			/// <summary>
-			/// Applied before GetPlantLifeCycleDescriptors runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(GameObject go, ref List<Descriptor> __result) {
-				var descriptors = PLANT_DESCRIPTORS;
-				var allDescriptors = ALL_DESCRIPTORS;
-				bool added = false;
-				descriptors.Clear();
-				allDescriptors.Clear();
-				GetAllDescriptors(go, false, allDescriptors);
-				int n = allDescriptors.Count;
-				for (int i = 0; i < n; i++) {
-					var descriptor = allDescriptors[i];
-					if (descriptor.type == Descriptor.DescriptorType.Lifecycle) {
-						if (!added) {
-							descriptors.Add(plantLifecycle);
-							added = true;
-						}
-						descriptor.IncreaseIndent();
-						descriptors.Add(descriptor);
-					}
-				}
-				__result = descriptors;
-				return false;
-			}
-		}
-
-		/// <summary>
-		/// Applied to GameUtil to reuse a list for getting plant requirement descriptors.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetPlantRequirementDescriptors))]
-		internal static class GetPlantRequirementDescriptors_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.AllocOpts;
-
-			/// <summary>
-			/// Applied before GetPlantRequirementDescriptors runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(GameObject go, ref List<Descriptor> __result) {
-				var descriptors = PLANT_DESCRIPTORS;
-				var allDescriptors = ALL_DESCRIPTORS;
-				bool added = false;
-				descriptors.Clear();
-				allDescriptors.Clear();
-				GetAllDescriptors(go, false, allDescriptors);
-				int n = allDescriptors.Count;
-				for (int i = 0; i < n; i++) {
-					var descriptor = allDescriptors[i];
-					if (descriptor.type == Descriptor.DescriptorType.Requirement) {
-						if (!added) {
-							descriptors.Add(plantRequirements);
-							added = true;
-						}
-						descriptor.IncreaseIndent();
-						descriptors.Add(descriptor);
-					}
-				}
-				__result = descriptors;
-				return false;
-			}
-		}
-
-		/// <summary>
-		/// Applied to GameUtil to reuse a list for getting requirement descriptors.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetRequirementDescriptors),
-			typeof(List<Descriptor>), typeof(bool))]
-		internal static class GetRequirementDescriptors_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.AllocOpts;
-
-			/// <summary>
-			/// Applied before GetRequirementDescriptors runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(List<Descriptor> descriptors, bool indent,
-					ref List<Descriptor> __result) {
-				var filtered = EFFECT_DESCRIPTORS;
-				int n = descriptors.Count;
-				filtered.Clear();
-				for (int i = 0; i < n; i++) {
-					var descriptor = descriptors[i];
-					if (descriptor.type == Descriptor.DescriptorType.Requirement) {
-						if (indent)
-							descriptor.IncreaseIndent();
-						filtered.Add(descriptor);
-					}
-				}
-				__result = filtered;
-				return false;
-			}
 		}
 	}
 

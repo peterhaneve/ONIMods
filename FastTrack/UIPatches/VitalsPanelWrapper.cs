@@ -72,38 +72,35 @@ namespace PeterHan.FastTrack.UIPatches {
 				bool isDecor, bool hasAdditional) {
 			var amountLines = panel.amountLines;
 			var attributeLines = panel.attributeLines;
-			var aLabel = panel.plantAdditionalLabel;
+			var aLabel = panel.plantAdditional.label;
 			int n = amountLines.Length;
-			if (plant.TryGetComponent(out ReceptacleMonitor rm)) {
-				// Update the invariant text for plants
-				if (plant.TryGetComponent(out Growing growing)) {
-					string wildGrowth = GameUtil.GetFormattedCycles(growing.WildGrowthTime());
-					string tameGrowth = GameUtil.GetFormattedCycles(growing.
-						DomesticGrowthTime());
-					panel.plantNormalLabel.SetText(CONDITIONS_GROWING.WILD.BASE.Format(
-						wildGrowth));
-					panel.plantNormalTooltip.SetSimpleTooltip(CONDITIONS_GROWING.WILD.TOOLTIP.
-						Format(wildGrowth));
-					aLabel.color = rm.Replanted ? Color.black : Color.grey;
-					aLabel.SetText(hasAdditional ? CONDITIONS_GROWING.ADDITIONAL_DOMESTIC.BASE.
-						Format(tameGrowth) : CONDITIONS_GROWING.DOMESTIC.BASE.
-						Format(tameGrowth));
-					panel.plantAdditionalTooltip.SetSimpleTooltip(CONDITIONS_GROWING.
-						ADDITIONAL_DOMESTIC.TOOLTIP.Format(tameGrowth));
-				} else {
-					string wildGrowth = Util.FormatTwoDecimalPlace(100.0f * TUNING.CROPS.
-						WILD_GROWTH_RATE_MODIFIER);
-					string tameGrowth = Util.FormatTwoDecimalPlace(100.0f);
-					panel.plantNormalLabel.SetText(isDecor ? CONDITIONS_GROWING.WILD_DECOR.BASE.
-						ToString() : CONDITIONS_GROWING.WILD_INSTANT.BASE.Format(wildGrowth));
-					panel.plantNormalTooltip.SetSimpleTooltip(CONDITIONS_GROWING.WILD_INSTANT.
-						TOOLTIP);
-					aLabel.color = (rm == null || rm.Replanted) ? Color.black : Color.grey;
-					aLabel.SetText(CONDITIONS_GROWING.ADDITIONAL_DOMESTIC_INSTANT.BASE.
-						Format(tameGrowth));
-					panel.plantAdditionalTooltip.SetSimpleTooltip(CONDITIONS_GROWING.
-						ADDITIONAL_DOMESTIC_INSTANT.TOOLTIP);
-				}
+			var growing = plant.GetInterfaceComponentOrSMI<IManageGrowingStates>();
+			// Update the invariant text for plants
+			if (growing != null) {
+				string wildGrowth = GameUtil.GetFormattedCycles(growing.WildGrowthTime());
+				string tameGrowth = GameUtil.GetFormattedCycles(growing.
+					DomesticGrowthTime());
+				panel.plantNormal.SetTextAndTooltip(CONDITIONS_GROWING.WILD.BASE.Format(
+					wildGrowth), CONDITIONS_GROWING.WILD.TOOLTIP.Format(wildGrowth));
+				aLabel.color = growing.IsWildPlanted() ? Color.grey : Color.black;
+				aLabel.SetText(hasAdditional ? CONDITIONS_GROWING.ADDITIONAL_DOMESTIC.BASE.
+					Format(tameGrowth) : CONDITIONS_GROWING.DOMESTIC.BASE.
+					Format(tameGrowth));
+				panel.plantAdditional.tooltip.SetSimpleTooltip(CONDITIONS_GROWING.
+					ADDITIONAL_DOMESTIC.TOOLTIP.Format(tameGrowth));
+			} else {
+				string wildGrowth = Util.FormatTwoDecimalPlace(100.0f * TUNING.CROPS.
+					WILD_GROWTH_RATE_MODIFIER);
+				string tameGrowth = Util.FormatTwoDecimalPlace(100.0f);
+				panel.plantNormal.SetTextAndTooltip(isDecor ? CONDITIONS_GROWING.
+					WILD_DECOR.BASE.ToString() : CONDITIONS_GROWING.WILD_INSTANT.BASE.
+					Format(wildGrowth), CONDITIONS_GROWING.WILD_INSTANT.TOOLTIP);
+				aLabel.color = (!plant.TryGetComponent(out ReceptacleMonitor rm) ||
+					rm.Replanted) ? Color.black : Color.grey;
+				aLabel.SetText(CONDITIONS_GROWING.ADDITIONAL_DOMESTIC_INSTANT.BASE.
+					Format(tameGrowth));
+				panel.plantAdditional.tooltip.SetSimpleTooltip(CONDITIONS_GROWING.
+					ADDITIONAL_DOMESTIC_INSTANT.TOOLTIP);
 			}
 			// Turn off the attributes and amounts
 			for (int i = 0; i < n; i++)
@@ -336,17 +333,59 @@ namespace PeterHan.FastTrack.UIPatches {
 
 			internal LastSelectionDetails(GameObject go, VitalsPanelWrapper parent) {
 				ref var panel = ref parent.panel;
+				string title = STRINGS.UI.DETAILTABS.SIMPLEINFO.GROUPNAME_REQUIREMENTS;
 				bool isPlant = go.TryGetComponent(out WiltCondition _), isDecor = go.
-					HasTag(GameTags.Decoration);
+					GetSMI<DecorPlantMonitor.Instance>() != null;
 				hasWilting = isPlant;
 				target = go;
 				if (go.TryGetComponent(out modifiers)) {
-					panel.plantNormalGO.SetActive(isPlant);
-					panel.plantAdditionalGO.gameObject.SetActive(isPlant && !isDecor);
-					if (isPlant)
+					var optionalCondition = go.GetInterfaceSMIOrComponent<MinionVitalsPanel.
+						IPlantCheckBoxOptionalCondition>();
+					panel.plantNormal.go.SetActive(isPlant);
+					panel.plantAdditional.go.SetActive(isPlant && !isDecor);
+					panel.plantOptional.go.SetActive(isPlant && optionalCondition != null);
+					if (isPlant) {
+						title = STRINGS.UI.DETAILTABS.SIMPLEINFO.GROUPNAME_CONDITION;
 						UpdatePlantGrowth(ref panel, go, isDecor, parent.
 							HasAdditionalPlantRequirements(go, modifiers));
+					}
 				}
+				panel.vitals.SetTitle(title);
+			}
+		}
+
+		/// <summary>
+		/// Stores references to the key components of the plant conditions containers.
+		/// </summary>
+		private readonly struct VitalsPlantContainer {
+			internal readonly GameObject go;
+
+			internal readonly LocText label;
+
+			internal readonly ToolTip tooltip;
+			
+			internal VitalsPlantContainer(Transform transform) {
+				go = transform.gameObject;
+				if (transform.TryGetComponent(out HierarchyReferences hr))
+					label = hr.GetReference<LocText>("Label");
+				else
+					label = null;
+				if (label != null)
+					label.TryGetComponent(out tooltip);
+				else
+					tooltip = null;
+			}
+
+			/// <summary>
+			/// Sets the text and tool tip.
+			/// </summary>
+			/// <param name="text">The text to display.</param>
+			/// <param name="tooltipText">The mouse over tooltip for the text.</param>
+			internal void SetTextAndTooltip(string text, string tooltipText) {
+				if (label != null)
+					label.SetText(text);
+				if (tooltip != null)
+					tooltip.SetSimpleTooltip(tooltipText);
 			}
 		}
 
@@ -372,17 +411,11 @@ namespace PeterHan.FastTrack.UIPatches {
 
 			internal CheckboxLineExpanded[] checkboxLines;
 
-			internal readonly GameObject plantAdditionalGO;
+			internal readonly VitalsPlantContainer plantAdditional;
 
-			internal readonly LocText plantAdditionalLabel;
+			internal readonly VitalsPlantContainer plantNormal;
 
-			internal readonly ToolTip plantAdditionalTooltip;
-
-			internal readonly GameObject plantNormalGO;
-
-			internal readonly LocText plantNormalLabel;
-
-			internal readonly ToolTip plantNormalTooltip;
+			internal readonly VitalsPlantContainer plantOptional;
 
 			/// <summary>
 			/// The last used vitals panel. Should never change per load...
@@ -390,25 +423,10 @@ namespace PeterHan.FastTrack.UIPatches {
 			public readonly MinionVitalsPanel vitals;
 
 			internal VitalsPanelState(MinionVitalsPanel instance) {
-				var normal = instance.conditionsContainerNormal;
-				var additional = instance.conditionsContainerAdditional;
-				LocText nLabel = null, aLabel = null;
-				if (normal.TryGetComponent(out HierarchyReferences hr))
-					nLabel = hr.GetReference<LocText>("Label");
-				if (additional.TryGetComponent(out hr))
-					aLabel = hr.GetReference<LocText>("Label");
-				plantAdditionalGO = additional.gameObject;
-				plantAdditionalLabel = aLabel;
-				if (aLabel != null)
-					aLabel.TryGetComponent(out plantAdditionalTooltip);
-				else
-					plantAdditionalTooltip = null;
-				plantNormalGO = normal.gameObject;
-				plantNormalLabel = nLabel;
-				if (nLabel != null)
-					nLabel.TryGetComponent(out plantNormalTooltip);
-				else
-					plantNormalTooltip = null;
+				plantAdditional = new VitalsPlantContainer(instance.
+					conditionsContainerAdditional);
+				plantNormal = new VitalsPlantContainer(instance.conditionsContainerNormal);
+				plantOptional = new VitalsPlantContainer(instance.conditionsContainerOptional);
 				vitals = instance;
 				amountLines = EMPTY_AMOUNT_LINES;
 				attributeLines = EMPTY_ATTRIBUTE_LINES;

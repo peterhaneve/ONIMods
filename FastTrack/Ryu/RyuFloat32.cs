@@ -241,6 +241,46 @@ namespace Ryu {
 			RyuUtils.AppendExponent(result, exponent + olength - 1, options, info);
 		}
 
+		/// <summary>
+		/// Convert a 32-bit Ryu floating point number to a roundtrip notation string.
+		/// </summary>
+		public void ToRoundtripString(ref KleiStringBuilder result, RyuFormatOptions options,
+				NumberFormatInfo info = null) {
+			// Step 5: Print the decimal representation
+			if (info == null)
+				info = CultureInfo.CurrentCulture.NumberFormat;
+			if (sign)
+				result.Append(info.NegativeSign);
+#if DEBUG
+			if (info.NumberDecimalSeparator.Length > 1)
+				throw new ArgumentException("Requires a single character decimal point");
+#endif
+
+			// Print the decimal digits
+			uint mantissa = this.mantissa;
+			int olength = RyuUtils.DecimalLength9(mantissa), start = result.Length, index =
+				olength + start;
+			result.EnsureCapacity(olength + 1);
+			result.written = index;
+			index = RyuUtils.PrintGroups42(ref result, ref mantissa, index);
+			// Group of 1
+			if (mantissa >= 10U) {
+				string digits = RyuTables.DIGIT_TABLE[mantissa];
+				// We can't use memcpy here: the decimal dot goes between these two digits
+				result.buffer[index--] = digits[1];
+				result.buffer[start] = digits[0];
+			} else
+				result.buffer[start] = mantissa.DigitToChar();
+
+			// Print decimal point if needed
+			if (olength > 1) {
+				result.buffer[start + 1] = info.NumberDecimalSeparator[0];
+				index += olength;
+			}
+
+			RyuUtils.AppendExponent(ref result, exponent + olength - 1, options, info);
+		}
+
 		public override string ToString() {
 			var sb = new StringBuilder(32);
 			ToRoundtripString(sb, RyuFormatOptions.RoundtripMode);

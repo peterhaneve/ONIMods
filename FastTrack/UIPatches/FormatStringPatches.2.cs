@@ -17,7 +17,12 @@
  */
 
 using HarmonyLib;
+using KleiFormatters;
+using PeterHan.PLib.Core;
 using Ryu;
+using System;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 using SUFFIXES = STRINGS.UI.UNITSUFFIXES;
@@ -42,224 +47,6 @@ namespace PeterHan.FastTrack.UIPatches {
 			}
 		}
 
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedCalories), typeof(float),
-			typeof(bool), typeof(TimeSlice), typeof(bool))]
-		internal static class GetFormattedCalories_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedCalories runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float calories, TimeSlice timeSlice, bool forceKcal,
-					ref string __result) {
-				string unit;
-				var text = CACHED_BUILDER;
-				if (Mathf.Abs(calories) >= 1000.0f || forceKcal) {
-					calories *= 0.001f;
-					unit = SUFFIXES.CALORIES.KILOCALORIE;
-				} else
-					unit = SUFFIXES.CALORIES.CALORIE;
-				GameUtil.ApplyTimeSlice(calories, timeSlice).ToStandardString(text.Clear());
-				text.Append(unit);
-				text.AppendTimeSlice(timeSlice);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedCycles))]
-		internal static class GetFormattedCycles_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedCycles runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float seconds, string formatString, bool forceCycles,
-					ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedCycles(text, seconds, formatString, forceCycles);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedDisease))]
-		internal static class GetFormattedDisease_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedDisease runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(byte idx, int units, ref string __result) {
-				var text = CACHED_BUILDER;
-				if (idx == Sim.InvalidDiseaseIdx || units <= 0)
-					__result = STRINGS.UI.OVERLAYS.DISEASE.NO_DISEASE;
-				else {
-					var disease = Db.Get().Diseases[idx];
-					// The color tag does nothing in vanilla...
-					text.Clear().Append(disease.Name).Append(" [");
-					GetFormattedDiseaseAmount(text, units);
-					__result = text.Append(']').ToString();
-				}
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedDiseaseAmount),
-			typeof(int), typeof(TimeSlice))]
-		internal static class GetFormattedDiseaseAmount_Int_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedDiseaseAmount runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(int units, TimeSlice timeSlice, ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedDiseaseAmount(text.Clear(), units, timeSlice);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedDiseaseAmount),
-			typeof(long), typeof(TimeSlice))]
-		internal static class GetFormattedDiseaseAmount_Long_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedDiseaseAmount runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(long units, TimeSlice timeSlice, ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedDiseaseAmount(text.Clear(), units, timeSlice);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedDistance))]
-		internal static class GetFormattedDistance_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedDistance runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float meters, ref string __result) {
-				var text = CACHED_BUILDER.Clear();
-				float absMeters = Mathf.Abs(meters);
-				if (absMeters < 1.0f) {
-					(meters * 100.0f).ToRyuSoftString(text, 2);
-					// Hardcoded in original ONI source and no LocString for it :(
-					text.Append(" cm");
-				} else if (absMeters < 1000.0f) {
-					meters.ToRyuSoftString(text, 3);
-					text.Append(SUFFIXES.DISTANCE.METER);
-				} else if (!text.AppendIfInfinite(meters)) {
-					(meters * 0.001f).ToRyuSoftString(text, 1);
-					text.Append(SUFFIXES.DISTANCE.KILOMETER);
-				}
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedHeatEnergy))]
-		internal static class GetFormattedHeatEnergy_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedHeatEnergy runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float dtu, GameUtil.HeatEnergyFormatterUnit unit,
-					ref string __result) {
-				var text = CACHED_BUILDER.Clear();
-				switch (unit) {
-				case GameUtil.HeatEnergyFormatterUnit.DTU_S:
-					dtu.ToRyuHardString(text, 0);
-					text.Append(SUFFIXES.HEAT.DTU);
-					break;
-				case GameUtil.HeatEnergyFormatterUnit.KDTU_S:
-					(dtu * 0.001f).ToRyuSoftString(text, 2);
-					text.Append(SUFFIXES.HEAT.KDTU);
-					break;
-				default:
-					if (Mathf.Abs(dtu) > 1000.0f) {
-						(dtu * 0.001f).ToRyuSoftString(text, 2);
-						text.Append(SUFFIXES.HEAT.KDTU);
-					} else {
-						dtu.ToRyuHardString(text, 0);
-						text.Append(SUFFIXES.HEAT.DTU);
-					}
-					break;
-				}
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedHeatEnergyRate))]
-		internal static class GetFormattedHeatEnergyRate_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedHeatEnergyRate runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float dtu_s, GameUtil.HeatEnergyFormatterUnit unit,
-					ref string __result) {
-				var text = CACHED_BUILDER;
-				string unitText;
-				switch (unit) {
-				case GameUtil.HeatEnergyFormatterUnit.DTU_S:
-					unitText = SUFFIXES.HEAT.DTU_S;
-					break;
-				case GameUtil.HeatEnergyFormatterUnit.KDTU_S:
-					unitText = SUFFIXES.HEAT.KDTU_S;
-					break;
-				default:
-					if (Mathf.Abs(dtu_s) > 1000.0f) {
-						dtu_s *= 0.001f;
-						unitText = SUFFIXES.HEAT.KDTU_S;
-					} else
-						unitText = SUFFIXES.HEAT.DTU_S;
-					break;
-				}
-				dtu_s.ToRyuSoftString(text.Clear(), 2);
-				__result = text.Append(unitText).ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedHighEnergyParticles))]
-		internal static class GetFormattedHighEnergyParticles_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedHighEnergyParticles runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float units, TimeSlice timeSlice, bool displayUnits,
-					ref string __result) {
-				var text = CACHED_BUILDER;
-				if (!text.Clear().AppendIfInfinite(units))
-					GameUtil.ApplyTimeSlice(units, timeSlice).ToRyuSoftString(text, 1);
-				if (displayUnits)
-					// That is not how particle is spelled
-					text.Append(Mathf.Approximately(units, 1.0f) ? SUFFIXES.
-						HIGHENERGYPARTICLES.PARTRICLE : SUFFIXES.
-						HIGHENERGYPARTICLES.PARTRICLES);
-				__result = text.AppendTimeSlice(timeSlice).ToString();
-				return false;
-			}
-		}
-
 		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedInt))]
 		internal static class GetFormattedInt_Patch {
 			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
@@ -269,11 +56,12 @@ namespace PeterHan.FastTrack.UIPatches {
 			/// </summary>
 			[HarmonyPriority(Priority.Low)]
 			internal static bool Prefix(float num, TimeSlice timeSlice, ref string __result) {
-				var text = CACHED_BUILDER;
-				if (!text.Clear().AppendIfInfinite(num))
-					RyuFormat.ToString(text, (double)GameUtil.ApplyTimeSlice(num, timeSlice),
-						0, RyuFormatOptions.FixedMode | RyuFormatOptions.ThousandsSeparators);
-				__result = text.AppendTimeSlice(timeSlice).ToString();
+				var builder = new KleiStringBuilder(stackalloc char[64]);
+				if (!builder.AppendIfInfinite(num))
+					// No more thousands separators in ints, it uses F0
+					GameUtil.ApplyTimeSlice(num, timeSlice).ToRyuHardString(ref builder, 0);
+				builder.AppendTimeSlice(timeSlice);
+				__result = builder.TakeContent();
 				return false;
 			}
 		}
@@ -288,258 +76,28 @@ namespace PeterHan.FastTrack.UIPatches {
 			[HarmonyPriority(Priority.Low)]
 			internal static bool Prefix(float joules, string floatFormat, TimeSlice timeSlice,
 					ref string __result) {
-				var text = CACHED_BUILDER.Clear();
+				var builder = new KleiStringBuilder(stackalloc char[64]);
 				if (timeSlice == TimeSlice.PerSecond)
-					GetFormattedWattage(text, joules);
+					GetFormattedWattage(ref builder, joules);
 				else {
 					var legend = JOULE_LEGEND;
 					joules = GameUtil.ApplyTimeSlice(joules, timeSlice);
 					float absJ = Mathf.Abs(joules);
-					if (text.AppendIfInfinite(joules))
-						text.Append(legend[0]);
-					else if (absJ > 1000000.0f)
-						text.AppendSimpleFormat(floatFormat, joules * 0.000001f).Append(
-							legend[2]);
-					else if (absJ > 1000.0f)
-						text.AppendSimpleFormat(floatFormat, joules * 0.001f).Append(
-							legend[1]);
-					else
-						text.AppendSimpleFormat(floatFormat, joules).Append(legend[0]);
-					text.AppendTimeSlice(timeSlice);
+					if (builder.AppendIfInfinite(joules))
+						builder.Append(legend[0]);
+					else if (absJ > 1000000.0f) {
+						builder.AppendSimpleFormat(floatFormat, joules * 0.000001f);
+						builder.Append(legend[2]);
+					} else if (absJ > 1000.0f) {
+						builder.AppendSimpleFormat(floatFormat, joules * 0.001f);
+						builder.Append(legend[1]);
+					} else {
+						builder.AppendSimpleFormat(floatFormat, joules);
+						builder.Append(legend[0]);
+					}
+					builder.AppendTimeSlice(timeSlice);
 				}
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedMass))]
-		internal static class GetFormattedMass_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedMass runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float mass, TimeSlice timeSlice, string floatFormat,
-					GameUtil.MetricMassFormat massFormat, bool includeSuffix,
-					ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedMass(text.Clear(), mass, timeSlice, massFormat, includeSuffix,
-					floatFormat);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedPercent))]
-		internal static class GetFormattedPercent_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedPercent runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float percent, TimeSlice timeSlice,
-					ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedPercent(text.Clear(), percent, timeSlice);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedPlantGrowth))]
-		internal static class GetFormattedPlantGrowth_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedPlantGrowth runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float percent, TimeSlice timeSlice,
-					ref string __result) {
-				float absP = Mathf.Abs(percent);
-				var text = CACHED_BUILDER;
-				if (!text.Clear().AppendIfInfinite(percent)) {
-					int precision;
-					percent = GameUtil.ApplyTimeSlice(percent, timeSlice);
-					if (absP < 0.1f)
-						precision = 2;
-					else if (absP < 1.0f)
-						precision = 1;
-					else
-						precision = 0;
-					percent.ToRyuSoftString(text, precision);
-				}
-				__result = text.Append(PCT).Append(' ').Append(SUFFIXES.GROWTH).
-					AppendTimeSlice(timeSlice).ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedRocketRangePerCycle))]
-		internal static class GetFormattedRocketRangePerCycle_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedRocketRangePerCycle runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float range, bool displaySuffix, ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedRocketRange(text.Clear(), range, displaySuffix);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedRads))]
-		internal static class GetFormattedRads_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedRads runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float rads, TimeSlice timeSlice, ref string __result) {
-				var text = CACHED_BUILDER;
-				if (!text.Clear().AppendIfInfinite(rads))
-					GameUtil.ApplyTimeSlice(rads, timeSlice).ToStandardString(text);
-				text.Append(SUFFIXES.RADIATION.RADS);
-				__result = text.AppendTimeSlice(timeSlice).ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedRoundedJoules))]
-		internal static class GetFormattedRoundedJoules_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedRoundedJoules runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float joules, ref string __result) {
-				var text = CACHED_BUILDER;
-				var legend = JOULE_LEGEND;
-				if (text.Clear().AppendIfInfinite(joules))
-					text.Append(legend[0]);
-				else if (Mathf.Abs(joules) > 1000.0f) {
-					(joules * 0.001f).ToRyuHardString(text, 1);
-					text.Append(legend[1]);
-				} else {
-					joules.ToRyuHardString(text, 1);
-					text.Append(legend[0]);
-				}
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedSimple))]
-		internal static class GetFormattedSimple_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedSimple runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float num, TimeSlice timeSlice, string formatString,
-					ref string __result) {
-				var text = CACHED_BUILDER;
-				num = GameUtil.ApplyTimeSlice(num, timeSlice);
-				if (!text.Clear().AppendIfInfinite(num)) {
-					if (formatString != null)
-						AppendSimpleFormat(text, formatString, num);
-					else if (num == 0.0f)
-						text.Append('0');
-					else
-						RyuFormat.ToString(text, (double)num, 2, RyuFormatOptions.FixedMode |
-							RyuFormatOptions.SoftPrecision | RyuFormatOptions.
-							ThousandsSeparators);
-				}
-				__result = text.AppendTimeSlice(timeSlice).ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedTemperature))]
-		internal static class GetFormattedTemperature_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedTemperature runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float temp, TimeSlice timeSlice,
-					GameUtil.TemperatureInterpretation interpretation, bool displayUnits,
-					bool roundInDestinationFormat, ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedTemperature(text.Clear(), temp, timeSlice, interpretation,
-					displayUnits, roundInDestinationFormat);
-				__result = text.ToString();
-				return false;
-			}
-		}
-
-		/// <summary>
-		///  Applied to GameUtil to reduce the memory allocations of this method.
-		/// </summary>
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedTime))]
-		internal static class GetFormattedTime_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedTime runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float seconds, string floatFormat, ref string __result) {
-				var text = CACHED_BUILDER;
-				if (!text.Clear().AppendIfInfinite(seconds))
-					text.AppendSimpleFormat(floatFormat, seconds);
-				__result = text.Append("s").ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedUnits))]
-		internal static class GetFormattedUnits_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedUnits runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float units, TimeSlice timeSlice, bool displaySuffix,
-					string floatFormatOverride, ref string __result) {
-				var text = CACHED_BUILDER;
-				units = GameUtil.ApplyTimeSlice(units, timeSlice);
-				if (!text.Clear().AppendIfInfinite(units)) {
-					if (!floatFormatOverride.IsNullOrWhiteSpace())
-						text.AppendFormat(floatFormatOverride, units);
-					else
-						units.ToStandardString(text);
-				}
-				if (displaySuffix)
-					text.Append(Mathf.Approximately(units, 1.0f) ? UNIT : UNITS);
-				__result = text.AppendTimeSlice(timeSlice).ToString();
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetFormattedWattage))]
-		internal static class GetFormattedWattage_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetFormattedWattage runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float watts, GameUtil.WattageFormatterUnit unit,
-					bool displayUnits, ref string __result) {
-				var text = CACHED_BUILDER;
-				GetFormattedWattage(text.Clear(), watts, unit, displayUnits);
-				__result = text.ToString();
+				__result = builder.TakeContent();
 				return false;
 			}
 		}
@@ -554,23 +112,6 @@ namespace PeterHan.FastTrack.UIPatches {
 			[HarmonyPriority(Priority.Low)]
 			internal static bool Prefix(Element element, bool addColor, ref string __result) {
 				__result = GetHardnessString(element, addColor);
-				return false;
-			}
-		}
-
-		[HarmonyPatch(typeof(GameUtil), nameof(GameUtil.GetStandardFloat))]
-		internal static class GetStandardFloat_Patch {
-			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
-
-			/// <summary>
-			/// Applied before GetStandardFloat runs.
-			/// </summary>
-			[HarmonyPriority(Priority.Low)]
-			internal static bool Prefix(float f, ref string __result) {
-				var text = CACHED_BUILDER;
-				if (!text.Clear().AppendIfInfinite(f))
-					f.ToStandardString(text);
-				__result = text.ToString();
 				return false;
 			}
 		}
@@ -628,5 +169,531 @@ namespace PeterHan.FastTrack.UIPatches {
 				return false;
 			}
 		}
+
+		#region KleiFormatters
+		/// <summary>
+		/// Applied to CaloriesFormatter to use Ryu for calories.
+		/// </summary>
+		[HarmonyPatch]
+		public static class CaloriesFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(CaloriesFormatter).MakeTargetMethod(typeof(float),
+					typeof(bool), typeof(TimeSlice), typeof(bool));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, bool, TimeSlice, bool> args) {
+				string unit;
+				float calories = args.Item1;
+				var timeSlice = args.Item3;
+				if (Mathf.Abs(calories) >= 1000.0f || args.Item4) {
+					calories *= 0.001f;
+					unit = SUFFIXES.CALORIES.KILOCALORIE;
+				} else
+					unit = SUFFIXES.CALORIES.CALORIE;
+				GameUtil.ApplyTimeSlice(calories, timeSlice).ToStandardString(ref builder);
+				if (args.Item2) {
+					builder.Append(unit);
+					builder.AppendTimeSlice(timeSlice);
+				}
+ 				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to DistanceFormatter to use Ryu for distances.
+		/// </summary>
+		[HarmonyPatch(typeof(DistanceFormatter), nameof(DistanceFormatter.AppendValue))]
+		public static class DistanceFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder, float meters) {
+				var legend = DISTANCE_LEGEND;
+				if (builder.AppendIfInfinite(meters))
+					builder.Append(legend[1]);
+				else {
+					float absMeters = Mathf.Abs(meters);
+					if (absMeters < 1.0f) {
+						(meters * 100.0f).ToRyuSoftString(ref builder, 2);
+						builder.Append(legend[0]);
+					} else if (absMeters < 1000.0f) {
+						meters.ToRyuSoftString(ref builder, 3);
+						builder.Append(legend[1]);
+					} else {
+						(meters * 0.001f).ToRyuSoftString(ref builder, 1);
+						builder.Append(legend[2]);
+					}
+				}
+				return false;
+			}
+		}
+		
+		/// <summary>
+		/// Applied to EngineEfficiencyFormatter to use Ryu for rocket engine efficiency.
+		/// </summary>
+		[HarmonyPatch(typeof(EngineEfficiencyFormatter), nameof(EngineEfficiencyFormatter.
+			AppendValue))]
+		public static class EngineEfficiencyFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder, float amount) {
+				if (!builder.AppendIfInfinite(amount))
+					amount.ToRyuSoftString(ref builder, 1);
+				builder.Append(' ');
+				builder.Append(DISTANCE_LEGEND[2]);
+				builder.Append(" /");
+				builder.Append(MASS_LEGEND[1]);
+				return false;
+			}
+		}
+		
+		/// <summary>
+		/// Applied to FloatWithDecimalPointFormatter to use Ryu in case another base game
+		/// usage other than HighEnergyParticlesFormatter uses this class.
+		/// </summary>
+		[HarmonyPatch(typeof(FloatWithDecimalPointFormatter), nameof(
+			FloatWithDecimalPointFormatter.AppendValue))]
+		public static class FloatWithDecimalPointFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder, float f) {
+				if (!builder.AppendIfInfinite(f))
+					f.ToRyuSoftString(ref builder, 1);
+				return false;
+			}
+		}
+		
+		/// <summary>
+		/// Applied to HeatEnergyFormatter to use Ryu for heat energy.
+		/// </summary>
+		[HarmonyPatch]
+		public static class HeatEnergyFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(HeatEnergyFormatter).MakeTargetMethod(typeof(float),
+					typeof(GameUtil.HeatEnergyFormatterUnit));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, GameUtil.HeatEnergyFormatterUnit> args) {
+				GetFormattedHeat(ref builder, ref args, DTU_LEGEND);
+ 				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to HeatEnergyRateFormatter to use Ryu for heat energy rates.
+		/// </summary>
+		[HarmonyPatch]
+		public static class HeatEnergyRateFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(HeatEnergyRateFormatter).MakeTargetMethod(typeof(float),
+					typeof(GameUtil.HeatEnergyFormatterUnit));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, GameUtil.HeatEnergyFormatterUnit> args) {
+				GetFormattedHeat(ref builder, ref args, DTU_S_LEGEND);
+ 				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to HighEnergyParticlesFormatter to use Ryu for radbolts.
+		/// </summary>
+		[HarmonyPatch]
+		public static class HighEnergyParticlesFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(HighEnergyParticlesFormatter).MakeTargetMethod(typeof(float),
+					typeof(TimeSlice), typeof(bool));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, TimeSlice, bool> args) {
+				float units = args.Item1;
+				var timeSlice = args.Item2;
+				if (!builder.AppendIfInfinite(units))
+					GameUtil.ApplyTimeSlice(units, timeSlice).ToRyuSoftString(ref builder, 1);
+				if (args.Item3)
+					// That is not how particle is spelled
+					builder.Append(Mathf.Approximately(units, 1.0f) ? SUFFIXES.
+						HIGHENERGYPARTICLES.PARTRICLE : SUFFIXES.
+						HIGHENERGYPARTICLES.PARTRICLES);
+				builder.AppendTimeSlice(timeSlice);
+ 				return false;
+			}
+		}
+		
+		/// <summary>
+		/// Applied to MassFormatter to use Ryu for mass.
+		/// </summary>
+		[HarmonyPatch]
+		public static class MassFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(MassFormatter).MakeTargetMethod(typeof(float), typeof(TimeSlice),
+					typeof(GameUtil.MetricMassFormat), typeof(bool), typeof(string));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, TimeSlice, GameUtil.MetricMassFormat, bool, string> args) {
+				GetFormattedMass(ref builder, args.Item1, args.Item2, args.Item3, args.Item4,
+					args.Item5);
+ 				return false;
+			}
+		}
+		
+		/// <summary>
+		/// Applied to PlantGrowthFormatter to use Ryu for plant growth speeds.
+		/// </summary>
+		[HarmonyPatch]
+		public static class PlantGrowthFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(PlantGrowthFormatter).MakeTargetMethod(typeof(float),
+					typeof(TimeSlice));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, TimeSlice> args) {
+				float percent = args.Item1, absP = Mathf.Abs(percent);
+				var timeSlice = args.Item2;
+				if (!builder.AppendIfInfinite(percent)) {
+					int precision;
+					percent = GameUtil.ApplyTimeSlice(percent, timeSlice);
+					if (absP < 0.1f)
+						precision = 2;
+					else if (absP < 1.0f)
+						precision = 1;
+					else
+						precision = 0;
+					percent.ToRyuSoftString(ref builder, precision);
+				}
+				builder.Append(PCT);
+				builder.Append(' ');
+				builder.Append(SUFFIXES.GROWTH);
+				builder.AppendTimeSlice(timeSlice);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to RadsFormatter to use Ryu for radiation.
+		/// </summary>
+		[HarmonyPatch]
+		public static class RadsFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(RadsFormatter).MakeTargetMethod(typeof(float),
+					typeof(TimeSlice));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, TimeSlice> args) {
+				float rads = args.Item1;
+				var timeSlice = args.Item2;
+				if (!builder.AppendIfInfinite(rads))
+					GameUtil.ApplyTimeSlice(rads, timeSlice).ToStandardString(ref builder);
+				builder.Append(SUFFIXES.RADIATION.RADS);
+				builder.AppendTimeSlice(timeSlice);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to RocketRangePerCycleFormatter to use Ryu for rocket travel speeds.
+		/// </summary>
+		[HarmonyPatch]
+		public static class RocketRangePerCycleFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(RocketRangePerCycleFormatter).MakeTargetMethod(typeof(float),
+					typeof(bool));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, bool> args) {
+				args.Item1.ToRyuSoftString(ref builder, 2);
+				if (args.Item2) {
+					builder.Append(' ');
+					builder.Append(STRINGS.UI.CLUSTERMAP.TILES_PER_CYCLE);
+				}
+ 				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to RoundedJoulesFormatter to use Ryu for rounded energy values.
+		/// </summary>
+		[HarmonyPatch(typeof(RoundedJoulesFormatter), nameof(RoundedJoulesFormatter.
+			AppendValue))]
+		public static class RoundedJoulesFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder, float joules) {
+				var legend = JOULE_LEGEND;
+				if (builder.AppendIfInfinite(joules))
+					builder.Append(legend[0]);
+				else if (Mathf.Abs(joules) > 1000.0f) {
+					(joules * 0.001f).ToRyuHardString(ref builder, 1);
+					builder.Append(legend[1]);
+				} else {
+					joules.ToRyuHardString(ref builder, 1);
+					builder.Append(legend[0]);
+				}
+				return false;
+			}
+		}
+		
+		/// <summary>
+		/// Applied to SimpleValueFormatter to use Ryu for most simple floating point values.
+		/// </summary>
+		[HarmonyPatch]
+		public static class SimpleValueFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(SimpleValueFormatter).MakeTargetMethod(typeof(float),
+					typeof(TimeSlice), typeof(string));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, TimeSlice, string> args) {
+				var timeSlice = args.Item2;
+				float num = GameUtil.ApplyTimeSlice(args.Item1, timeSlice);
+				if (!builder.AppendIfInfinite(num)) {
+					string formatString = args.Item3;
+					if (formatString != null)
+						AppendSimpleFormat(ref builder, formatString, num);
+					else if (num == 0.0f)
+						builder.Append('0');
+					else
+						RyuFormat.ToString(ref builder, (double)num, 2,
+							RyuFormatOptions.FixedMode | RyuFormatOptions.SoftPrecision |
+							RyuFormatOptions.ThousandsSeparators);
+				}
+				builder.AppendTimeSlice(timeSlice);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to StandardFloatFormatter to use Ryu for most simple floating point values.
+		/// </summary>
+		[HarmonyPatch(typeof(StandardFloatFormatter), nameof(StandardFloatFormatter.
+			AppendValue))]
+		public static class StandardFloatFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder, float f) {
+				f.ToStandardString(ref builder);
+				return false;
+			}
+		}
+		
+		/// <summary>
+		/// Applied to StandardPercentageFloatFormatter to use Ryu for percentages.
+		/// </summary>
+		[HarmonyPatch]
+		public static class StandardPercentageFloatFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(StandardPercentageFloatFormatter).MakeTargetMethod(typeof(float),
+					typeof(bool));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, bool> args) {
+				float percent = args.Item1;
+				bool allowHundredths = args.Item2;
+				if (percent == 0.0f)
+					// Pretty common, make it fast
+					builder.Append('0');
+				else if (!builder.AppendIfInfinite(percent)) {
+					int precision;
+					float absP = Mathf.Abs(percent);
+					// The base game uses 2dp for anything under 0.1%, 1dp for 0.1-1%, and 0dp
+					// for anything higher. Improve UX a bit here by showing an extra place
+					if (absP < 0.1f)
+						precision = 3;
+					else if (absP < 1.0f)
+						precision = 2;
+					else if (absP < 100.0f) {
+						// New base game hack: show 99% for anything from 99-100
+						if (absP > 99.0f)
+							percent = (percent < 0.0f) ? -99.0f : 99.0f;
+						precision = 1;
+					} else
+						precision = 0;
+					percent.ToRyuSoftString(ref builder, precision);
+				}
+ 				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to TemperatureFormatter to use Ryu for units.
+		/// </summary>
+		[HarmonyPatch]
+		public static class TemperatureFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(TemperatureFormatter).MakeTargetMethod(typeof(float),
+					typeof(TimeSlice), typeof(GameUtil.TemperatureInterpretation), typeof(bool),
+					typeof(bool));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, TimeSlice, GameUtil.TemperatureInterpretation, bool, bool> args) {
+				float temperature = args.Item1;
+				var timeSlice = args.Item2;
+				if (args.Item3 == GameUtil.TemperatureInterpretation.Absolute)
+					temperature = GameUtil.GetConvertedTemperature(temperature, args.Item5);
+				else if (GameUtil.temperatureUnit == GameUtil.TemperatureUnit.Fahrenheit)
+					temperature *= 1.8f;
+				temperature = GameUtil.ApplyTimeSlice(temperature, timeSlice);
+				if (!builder.AppendIfInfinite(temperature))
+					temperature.ToRyuSoftString(ref builder, Mathf.Abs(temperature) < 0.1f ||
+						ForceHighPrecisionTemperature ? 4 : 1);
+				if (args.Item4)
+					builder.Append(GameUtil.GetTemperatureUnitSuffix());
+				builder.AppendTimeSlice(timeSlice);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to TimeFormatter to speed up time conversions (which are very common).
+		/// </summary>
+		[HarmonyPatch(typeof(TimeFormatter), nameof(TimeFormatter.AppendValue))]
+		public static class TimeFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder, float seconds) {
+				builder.Append((int)seconds);
+				builder.Append('s');
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to UnitsFormatter to use Ryu for units.
+		/// </summary>
+		[HarmonyPatch]
+		public static class UnitsFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(UnitsFormatter).MakeTargetMethod(typeof(float),
+					typeof(TimeSlice), typeof(bool), typeof(string));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, TimeSlice, bool, string> args) {
+				var timeSlice = args.Item2;
+				string floatFormatOverride = args.Item4;
+				float units = GameUtil.ApplyTimeSlice(args.Item1, timeSlice);
+				if (!builder.AppendIfInfinite(units)) {
+					if (!string.IsNullOrWhiteSpace(floatFormatOverride))
+						AppendSimpleFormat(ref builder, floatFormatOverride, units);
+					else
+						units.ToStandardString(ref builder);
+				}
+				if (args.Item3)
+					builder.Append(Mathf.Approximately(units, 1.0f) ? UNIT : UNITS);
+				builder.AppendTimeSlice(timeSlice);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Applied to WattageFormatter to use Ryu for wattages.
+		/// </summary>
+		[HarmonyPatch]
+		public static class WattageFormatter_AppendValue_Patch {
+			internal static bool Prepare() => FastTrackOptions.Instance.CustomStringFormat;
+
+			internal static MethodBase TargetMethod() {
+				return typeof(WattageFormatter).MakeTargetMethod(typeof(float),
+					typeof(GameUtil.WattageFormatterUnit), typeof(bool));
+			}
+
+			/// <summary>
+			/// Applied before AppendValue runs.
+			/// </summary>
+			internal static bool Prefix(ref KleiStringBuilder builder,
+					ValueTuple<float, GameUtil.WattageFormatterUnit, bool> value) {
+				GetFormattedWattage(ref builder, value.Item1, value.Item2, value.Item3);
+				return false;
+			}
+		}
+		#endregion
 	}
 }

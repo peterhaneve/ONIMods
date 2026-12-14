@@ -595,7 +595,7 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// <param name="hasAmounts">true if there are Amounts, or false if there are none.</param>
 		private void SetEffects(GameObject target, bool hasAmounts) {
 			var descriptors = ListPool<Descriptor, SimpleInfoScreenWrapper>.Allocate();
-			DescriptorAllocPatches.GetAllDescriptors(target, true, descriptors);
+			GameUtil.CollectAllDescriptors(target, descriptors, true);
 			var effects = DescriptorAllocPatches.GetGameObjectEffects(descriptors, true);
 			bool hasEffects = effects.Count > 0;
 			// Effects

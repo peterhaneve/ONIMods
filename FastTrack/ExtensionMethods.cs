@@ -209,12 +209,26 @@ namespace PeterHan.FastTrack {
 		/// <summary>
 		/// Converts a float to a fixed decimal point format with exactly the specified number
 		/// of decimals.
+		/// 
+		/// TODO Consider migration of this family of methods to KleiStringBuilder entirely
 		/// </summary>
 		/// <param name="f">The value to format.</param>
 		/// <param name="result">The location where the formatted value will be stored.</param>
 		/// <param name="precision">The exact number of decimal places.</param>
 		public static void ToRyuHardString(this float f, StringBuilder result, int precision) {
 			RyuFormat.ToString(result, (double)f, precision, RyuFormatOptions.FixedMode);
+		}
+		
+		/// <summary>
+		/// Converts a float to a fixed decimal point format with exactly the specified number
+		/// of decimals.
+		/// </summary>
+		/// <param name="f">The value to format.</param>
+		/// <param name="result">The location where the formatted value will be stored.</param>
+		/// <param name="precision">The exact number of decimal places.</param>
+		public static void ToRyuHardString(this float f, ref KleiStringBuilder result,
+				int precision) {
+			RyuFormat.ToString(ref result, (double)f, precision, RyuFormatOptions.FixedMode);
 		}
 
 		/// <summary>
@@ -228,17 +242,35 @@ namespace PeterHan.FastTrack {
 			RyuFormat.ToString(result, (double)f, precision, RyuFormatOptions.FixedMode |
 				RyuFormatOptions.SoftPrecision);
 		}
+		
+		/// <summary>
+		/// Converts a float to a fixed decimal point format with up to the specified number
+		/// of optional decimals.
+		/// </summary>
+		/// <param name="f">The value to format.</param>
+		/// <param name="result">The location where the formatted value will be stored.</param>
+		/// <param name="precision">The maximum number of decimal places.</param>
+		public static void ToRyuSoftString(this float f, ref KleiStringBuilder result,
+				int precision) {
+			RyuFormat.ToString(ref result, (double)f, precision, RyuFormatOptions.FixedMode |
+				RyuFormatOptions.SoftPrecision);
+		}
 
 		/// <summary>
 		/// Converts a float to a standard string like ONI would, but with less memory used.
 		/// </summary>
 		/// <param name="f">The value to format.</param>
 		/// <param name="result">The location where the formatted value will be stored.</param>
-		public static void ToStandardString(this float f, StringBuilder result) {
-			float absF = Mathf.Abs(f);
-			int precision = (absF < 10f) ? 1 : 0;
-			RyuFormat.ToString(result, (double)f, precision, RyuFormatOptions.FixedMode |
-				RyuFormatOptions.SoftPrecision | RyuFormatOptions.ThousandsSeparators);
+		public static void ToStandardString(this float f, ref KleiStringBuilder result) {
+			if (!UIPatches.FormatStringPatches.AppendIfInfinite(ref result, f)) {
+				if (Mathf.Abs(f) < 10.0f)
+					RyuFormat.ToString(ref result, (double)f, 2, RyuFormatOptions.
+						ThousandsSeparators | RyuFormatOptions.SoftPrecision |
+						RyuFormatOptions.FixedMode);
+				else
+					RyuFormat.ToString(ref result, (double)f, 0, RyuFormatOptions.
+						ThousandsSeparators | RyuFormatOptions.FixedMode);
+			}
 		}
 
 		/// <summary>

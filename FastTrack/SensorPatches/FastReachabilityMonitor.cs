@@ -18,11 +18,13 @@
 
 using HarmonyLib;
 using PeterHan.PLib.Core;
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
-using RMI = ReachabilityMonitor.Instance;
 using ReachabilityMonitorState = GameStateMachine<ReachabilityMonitor, ReachabilityMonitor.
 	Instance, Workable, object>.State;
+using RMI = ReachabilityMonitor.Instance;
 using TranspiledMethod = System.Collections.Generic.IEnumerable<HarmonyLib.CodeInstruction>;
 
 namespace PeterHan.FastTrack.SensorPatches {
@@ -37,6 +39,31 @@ namespace PeterHan.FastTrack.SensorPatches {
 			if (target is FastReachabilityMonitor rm)
 				rm.UpdateOffsets();
 		};
+
+		/// <summary>
+		/// Creates extents based on the specified center and offset list.
+		/// </summary>
+		/// <param name="cell">The center of the offsets.</param>
+		/// <param name="offsets">The offsets from the center to include.</param>
+		/// <returns>An extents object that includes all offsets in the list.</returns>
+		private static Extents CreateExtents(int cell, IReadOnlyList<CellOffset> offsets) {
+			int xmin = 0, ymin = 0, n = offsets.Count;
+			Grid.CellToXY(cell, out xmin, out ymin);
+			int xmax = xmin;
+			int ymax = ymin;
+
+			for (int i = 0; i < n; i++) {
+				var offset = offsets[i];
+
+				Grid.CellToXY(Grid.OffsetCell(cell, offset), out int x, out int y);
+				xmin = Math.Min(xmin, x);
+				ymin = Math.Min(ymin, y);
+				xmax = Math.Max(xmax, x);
+				ymax = Math.Max(ymax, y);
+			}
+
+			return new Extents(xmin, ymin, xmax - xmin + 1, ymax - ymin + 1);
+		}
 
 		/// <summary>
 		/// The event subscription ID when the object moves.
@@ -124,7 +151,7 @@ namespace PeterHan.FastTrack.SensorPatches {
 			if (inst != null && master != null) {
 				int cell = Grid.PosToCell(master.transform.position);
 				if (Grid.IsValidCell(cell) && cell > 0) {
-					var extents = new Extents(cell, smi.master.GetOffsets(cell));
+					var extents = CreateExtents(cell, smi.master.GetOffsets(cell));
 					// Only if the extents actually changed
 					if (extents.x != lastExtents.x || extents.y != lastExtents.y || extents.
 							width != lastExtents.width || extents.height != lastExtents.

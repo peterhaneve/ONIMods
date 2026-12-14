@@ -178,6 +178,14 @@ namespace PeterHan.FastTrack.ConduitPatches {
 	/// </summary>
 	[SkipSaveFileSerialization]
 	public sealed class UpdateGraphIfEntombed : KMonoBehaviour {
+		/// <summary>
+		/// Fired when a solid changes.
+		/// </summary>
+		private static readonly Action<object, object> ON_SOLID_CHANGED = (_, instance) => {
+			if (instance is UpdateGraphIfEntombed behaviour)
+				behaviour.CheckVisible();
+		};
+
 #pragma warning disable IDE0044
 #pragma warning disable CS0649
 		// These fields are automatically populated by KMonoBehaviour
@@ -223,20 +231,13 @@ namespace PeterHan.FastTrack.ConduitPatches {
 			base.OnCleanUp();
 		}
 
-		/// <summary>
-		/// Fired when a solid changes.
-		/// </summary>
-		private void OnSolidChanged(object _) {
-			CheckVisible();
-		}
-
 		public override void OnSpawn() {
 			var gsp = GameScenePartitioner.Instance;
 			base.OnSpawn();
 			cell = Grid.PosToCell(transform.position);
 			if (gsp != null)
 				partitionerEntry = gsp.Add(nameof(UpdateGraphIfEntombed), this, cell, gsp.
-					solidChangedLayer, OnSolidChanged);
+					solidChangedLayer, ON_SOLID_CHANGED, this);
 			CheckVisible();
 		}
 
@@ -297,10 +298,17 @@ namespace PeterHan.FastTrack.ConduitPatches {
 		internal static bool Prepare() => FastTrackOptions.Instance.CullConduits;
 
 		/// <summary>
+		/// Caches the list of target methods to avoid calculating it four times.
+		/// </summary>
+		internal static IDictionary<MethodInfo, MethodInfo> targets = null;
+
+		/// <summary>
 		/// Target the update method of each conduit overlay.
 		/// </summary>
 		internal static IEnumerable<MethodBase> TargetMethods() {
 			const string name = nameof(OverlayModes.Mode.Update);
+			if (targets == null)
+				targets = CreateTargets();
 			yield return typeof(OverlayModes.ConduitMode).GetMethodSafe(name, false);
 			yield return typeof(OverlayModes.Logic).GetMethodSafe(name, false);
 			yield return typeof(OverlayModes.Power).GetMethodSafe(name, false);
@@ -315,11 +323,11 @@ namespace PeterHan.FastTrack.ConduitPatches {
 		/// <param name="visMax">The maximum visible cell coordinate.</param>
 		/// <param name="targets">The location to add the target if it matches.</param>
 		/// <param name="layer">The layer to move the target if it matches.</param>
-		/// <param name="onAdded">The callback to invoke if it matches.</param>
-		/// <param name="shouldAdd">The callback to invoke and check if it matches.</param>
-		private static void AddTargetIfVisible(OverlayModes.Mode _, SaveLoadRoot instance,
-				Vector2I visMin, Vector2I visMax, ICollection<SaveLoadRoot> targets, int layer,
-				Action<SaveLoadRoot> onAdded, Func<KMonoBehaviour, bool> shouldAdd) {
+		/// <returns>true if the target was added, or false otherwise</returns>
+		private static bool AddTargetIfVisible(OverlayModes.Mode _, SaveLoadRoot instance,
+				Vector2I visMin, Vector2I visMax, HybridListHashSet<SaveLoadRoot> targets,
+				int layer) {
+			bool added = false;
 			if (instance != null) {
 				Vector2 min = instance.PosMin(), max = instance.PosMax();
 				int xMin = (int)min.x, yMin = (int)min.y, yMax = (int)max.y, xMax = (int)max.x;
@@ -341,17 +349,98 @@ namespace PeterHan.FastTrack.ConduitPatches {
 						}
 						cell += w;
 					}
-					if (found && (shouldAdd == null || shouldAdd(instance))) {
+					if (found) {
 						// Add to list and trigger overlay mode update
 						if (instance.TryGetComponent(out KBatchedAnimController kbac))
 							kbac.SetLayer(layer);
 						if (instance.TryGetComponent(out UpdateGraphIfEntombed updateGraph))
 							updateGraph.UpdateOverlay(true);
 						targets.Add(instance);
-						onAdded?.Invoke(instance);
+						added = true;
 					}
 				}
 			}
+			return added;
+		}
+
+		/// <summary>
+		/// A replacement for the particular AddTargetIfVisible version using SaveLoadRoot.
+		/// </summary>
+		/// <param name="instance">The object under test.</param>
+		/// <param name="visMin">The minimum visible cell coordinate.</param>
+		/// <param name="visMax">The maximum visible cell coordinate.</param>
+		/// <param name="targets">The location to add the target if it matches.</param>
+		/// <param name="layer">The layer to move the target if it matches.</param>
+		/// <param name="onAdded">The callback to invoke if it matches.</param>
+		private static void AddTargetIfVisibleEvent(OverlayModes.Mode mode,
+				SaveLoadRoot instance, Vector2I visMin, Vector2I visMax,
+				HybridListHashSet<SaveLoadRoot> targets, int layer,
+				Action<SaveLoadRoot> onAdded) {
+			if (AddTargetIfVisible(mode, instance, visMin, visMax, targets, layer))
+				onAdded.Invoke(instance);
+		}
+
+		/// <summary>
+		/// Evaluates the AddTargetIfVisible method overload, since GetMethod and GetMethodSafe
+		/// cannot find methods with nested generic type parameters in the argument types.
+		/// </summary>
+		/// <param name="candidate">The candidate method from OverlayModes.Mode.</param>
+		/// <returns>the number of method parameters if the method is a match for the generic
+		/// overloads, or 0 otherwise.</returns>
+		private static int CheckMethod(MethodInfo candidate) {
+			int result = 0;
+			if (candidate.Name == nameof(OverlayModes.Mode.AddTargetIfVisible) &&
+					candidate.ContainsGenericParameters) {
+				var pm = candidate.GetParameters();
+				int n = pm.Length;
+				if (n > 4 && pm[0].ParameterType.IsGenericParameter &&
+						pm[1].ParameterType == typeof(Vector2I) &&
+						pm[2].ParameterType == typeof(Vector2I) &&
+						pm[4].ParameterType == typeof(int)) {
+					var p3 = pm[3].ParameterType;
+					if (p3.IsGenericType && p3.GetGenericTypeDefinition() ==
+							typeof(HybridListHashSet<>))
+						result = n;
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// Generates the method replacement targets for the transpiler.
+		/// </summary>
+		/// <returns>A dictionary of target methods and replacement calls.</returns>
+		private static IDictionary<MethodInfo, MethodInfo> CreateTargets() {
+			var replaceShort = typeof(OverlayModes_Modes_Patch).GetMethodSafe(
+				nameof(AddTargetIfVisible), true, PPatchTools.AnyArguments);
+			var replaceLong = typeof(OverlayModes_Modes_Patch).GetMethodSafe(
+				nameof(AddTargetIfVisibleEvent), true, PPatchTools.AnyArguments);
+			MethodInfo targetShort = null, targetLong = null, candidate;
+			var result = new Dictionary<MethodInfo, MethodInfo>(4);
+			var targets = typeof(OverlayModes.Mode).GetMethods(PPatchTools.BASE_FLAGS |
+				BindingFlags.Instance);
+			// Four generic overloads with the same name
+			int n = targets.Length, p;
+			for (int i = 0; i < n; i++) {
+				candidate = targets[i];
+				p = CheckMethod(candidate);
+				if (p == 5)
+					targetShort = candidate;
+				else if (p == 6) {
+					var p5 = candidate.GetParameters()[5].ParameterType;
+					if (p5.IsGenericType && p5.GetGenericTypeDefinition() == typeof(Action<>))
+						targetLong = candidate;
+				}
+			}
+			if (targetShort == null)
+				PUtil.LogWarning("Unable to find AddTargetIfVisible: short version");
+			else if (targetLong == null)
+				PUtil.LogWarning("Unable to find AddTargetIfVisible: long version");
+			else {
+				result[targetShort.MakeGenericMethod(typeof(SaveLoadRoot))] = replaceShort;
+				result[targetLong.MakeGenericMethod(typeof(SaveLoadRoot))] = replaceLong;
+			}
+			return result;
 		}
 
 		/// <summary>
@@ -362,11 +451,8 @@ namespace PeterHan.FastTrack.ConduitPatches {
 		/// This works around a Harmony bug where the wrong generic methods were being patched.
 		/// </summary>
 		internal static TranspiledMethod Transpiler(TranspiledMethod instructions) {
-			return PPatchTools.ReplaceMethodCallSafe(instructions, typeof(OverlayModes.Mode).
-				GetMethod(nameof(OverlayModes.Mode.AddTargetIfVisible), PPatchTools.
-				BASE_FLAGS | BindingFlags.Instance)?.MakeGenericMethod(typeof(SaveLoadRoot)),
-				typeof(OverlayModes_Modes_Patch).GetMethodSafe(nameof(AddTargetIfVisible),
-				true, PPatchTools.AnyArguments));
+			return (targets == null || targets.Count < 1) ? instructions :
+				PPatchTools.ReplaceMethodCallSafe(instructions, targets);
 		}
 	}
 

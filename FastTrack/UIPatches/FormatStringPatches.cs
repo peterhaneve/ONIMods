@@ -17,11 +17,14 @@
  */
 
 using HarmonyLib;
+using KleiFormatters;
 using PeterHan.PLib.Core;
 using Ryu;
+using System;
+using System.Reflection;
 using System.Text;
 using UnityEngine;
-
+using static STRINGS.MISC.NOTIFICATIONS;
 using BreathableValues = GameUtil.BreathableValues;
 using HARDNESS = STRINGS.ELEMENTS.HARDNESS;
 using HardnessValues = GameUtil.Hardness;
@@ -44,6 +47,12 @@ namespace PeterHan.FastTrack.UIPatches {
 		private static readonly string[] BREATHABLE_LEGEND = new string[4];
 
 		private static string EP;
+		
+		private static readonly string[] DISTANCE_LEGEND = new string[3];
+
+		private static readonly string[] DTU_LEGEND = new string[2];
+
+		private static readonly string[] DTU_S_LEGEND = new string[2];
 
 		private static readonly string[] JOULE_LEGEND = new string[3];
 
@@ -80,7 +89,7 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// temperature values in the Ryu stage.
 		/// </summary>
 		public static bool ForceHighPrecisionTemperature = false;
-
+		
 		/// <summary>
 		/// Appends a standard infinity string to the buffer if the value is infinite.
 		/// </summary>
@@ -98,6 +107,74 @@ namespace PeterHan.FastTrack.UIPatches {
 			}
 			return infinite;
 		}
+		
+		/// <summary>
+		/// Appends a standard infinity string to the buffer if the value is infinite.
+		/// </summary>
+		/// <param name="buffer">The string builder to append.</param>
+		/// <param name="value">The value to append.</param>
+		/// <returns>true if the value was infinite, or false otherwise.</returns>
+		internal static bool AppendIfInfinite(this ref KleiStringBuilder buffer, float value) {
+			bool infinite = false;
+			if (float.IsPositiveInfinity(value)) {
+				buffer.Append(STRINGS.UI.POS_INFINITY);
+				infinite = true;
+			} else if (float.IsNegativeInfinity(value)) {
+				buffer.Append(STRINGS.UI.NEG_INFINITY);
+				infinite = true;
+			}
+			return infinite;
+		}
+
+		/// <summary>
+		/// Appends a formatted float to the buffer, with a no alloc fast case for strings of
+		/// the style "#,##0.##", "#,###.##" and so forth.
+		/// </summary>
+		/// <param name="buffer">The string builder to append.</param>
+		/// <param name="floatFormat">The format to use for the number.</param>
+		/// <param name="num">The value to append.</param>
+		/// <returns>true if this method was UNABLE to use a shortcut for formatting, or false otherwise.</returns>
+		private static bool AppendCommaFormat(ref KleiStringBuilder buffer, string floatFormat,
+				double num) {
+			var options = RyuFormatOptions.FixedMode;
+			bool useDefault;
+			int offs = 0, n = floatFormat.Length;
+			if (floatFormat.StartsWith("#,##") && n > 5) {
+				// #,##[0#] is used for thousands sep
+				options |= RyuFormatOptions.ThousandsSeparators;
+				offs = 4;
+				n -= 4;
+			} else if (floatFormat.StartsWith("##") && n > 3) {
+				// ##[0#] is just fluff
+				offs = 2;
+				n -= 2;
+			}
+			char leading = floatFormat[offs];
+			if (leading == '0' || leading == '#') {
+				useDefault = false;
+				if (n > 2 && floatFormat[offs + 1] == '.') {
+					// 0.000 or 0.###
+					char reference = floatFormat[offs + 2];
+					n -= 2;
+					for (int i = 0; i < n - 1 && !useDefault; i++)
+						// Only can handle 00... or ##...
+						if (floatFormat[offs + 3 + i] != reference)
+							useDefault = true;
+					if (!useDefault) {
+						if (reference == '#')
+							RyuFormat.ToString(ref buffer, num, n, options |
+								RyuFormatOptions.SoftPrecision);
+						else if (reference == '0')
+							RyuFormat.ToString(ref buffer, num, n, options);
+						else
+							useDefault = true;
+					}
+				} else
+					RyuFormat.ToString(ref buffer, num, 0, RyuFormatOptions.FixedMode);
+			} else
+				useDefault = true;
+			return useDefault;
+		}
 
 		/// <summary>
 		/// Appends a formatted float to the buffer, with a no alloc fast case for all of the
@@ -106,22 +183,32 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// <param name="buffer">The string builder to append.</param>
 		/// <param name="floatFormat">The format to use for the number.</param>
 		/// <param name="num">The value to append.</param>
-		/// <returns>The string builder.</returns>
-		private static StringBuilder AppendSimpleFormat(this StringBuilder buffer,
+		private static void AppendSimpleFormat(this ref KleiStringBuilder buffer,
 				string floatFormat, float num) {
-			if (floatFormat.Length == 2) {
-				char type = floatFormat[0];
-				int precision = floatFormat[1] - '0';
-				if (type == 'F')
-					num.ToRyuHardString(buffer, precision);
-				else if (type == 'E')
-					RyuFormat.ToString(buffer, (double)num, precision, RyuFormatOptions.
-						ExponentialMode);
-				else
-					buffer.Append(num.ToString(floatFormat));
-			} else
-				buffer.Append(num.ToString(floatFormat));
-			return buffer;
+			int n = floatFormat.Length;
+			bool useDefault = true;
+			if (n > 0) {
+				if (n == 2) {
+					// F0, E0
+					char type = floatFormat[0];
+					int precision = floatFormat[1] - '0';
+					if (type == 'F') {
+						useDefault = false;
+						num.ToRyuHardString(ref buffer, precision);
+					} else if (type == 'E') {
+						useDefault = false;
+						RyuFormat.ToString(ref buffer, (double)num, precision, RyuFormatOptions.
+							ExponentialMode);
+					}
+				} else if (floatFormat == "0" || floatFormat == "#") {
+					// Trivial cases
+					useDefault = false;
+					num.ToRyuHardString(ref buffer, 0);
+				} else if (n > 2)
+					useDefault = AppendCommaFormat(ref buffer, floatFormat, (double)num);
+			}
+			if (useDefault)
+				buffer.Append(num, floatFormat, null);
 		}
 
 		/// <summary>
@@ -143,27 +230,35 @@ namespace PeterHan.FastTrack.UIPatches {
 			}
 			return buffer;
 		}
+		
+		/// <summary>
+		/// Appends the time slice unit (like "/s") to the string buffer. Allocates less than
+		/// a string concatenation.
+		/// </summary>
+		/// <param name="buffer">The string builder to append.</param>
+		/// <param name="timeSlice">The time slice unit to use.</param>
+		internal static void AppendTimeSlice(this ref KleiStringBuilder buffer,
+				TimeSlice timeSlice) {
+			switch (timeSlice) {
+			case TimeSlice.PerSecond:
+				buffer.Append(PER_SECOND);
+				break;
+			case TimeSlice.PerCycle:
+				buffer.Append(PER_CYCLE);
+				break;
+			}
+		}
 
 		/// <summary>
-		/// Applies the MassStringsReadOnly patch, removing the Stock Bug Fix patch if present.
+		/// Applies the MassStringsReadOnly patch.
 		/// </summary>
 		/// <param name="harmony">The Harmony instance to use for patching.</param>
 		internal static void ApplyPatch(Harmony harmony) {
 			var targetMethod = typeof(HoverTextHelper).GetMethodSafe(nameof(HoverTextHelper.
 				MassStringsReadOnly), true, typeof(int));
-			if (targetMethod != null) {
-				var patches = Harmony.GetPatchInfo(targetMethod)?.Postfixes;
-				if (patches != null)
-					// Remove Stock Bug Fix's patch, it cannot be allowed to run
-					foreach (var patch in patches)
-						if (patch.owner == "PeterHan.StockBugFix") {
-							PUtil.LogDebug("Removing Stock Bug Fix patch for mass strings");
-							harmony.Unpatch(targetMethod, patch.PatchMethod);
-						}
-				// Add our patch
+			if (targetMethod != null)
 				harmony.Patch(targetMethod, prefix: new HarmonyMethod(typeof(
 					FormatStringPatches), nameof(MassStringsPrefix)));
-			}
 		}
 
 		/// <summary>
@@ -213,17 +308,15 @@ namespace PeterHan.FastTrack.UIPatches {
 		/// </summary>
 		/// <param name="text">The location where the time will be stored.</param>
 		/// <param name="seconds">The time in seconds.</param>
-		/// <param name="format">The string format to use.</param>
 		/// <param name="forceCycles">true to always use cycles, or false to use seconds for
 		/// short intervals.</param>
 		internal static void GetFormattedCycles(StringBuilder text, float seconds,
-				string format, bool forceCycles = false) {
+				bool forceCycles = false) {
 			if (text.Clear().AppendIfInfinite(seconds))
 				text.Append("s");
 			else if (forceCycles || Mathf.Abs(seconds) > 100.0f) {
-				// The format is always F1 now in the base game apparently
-				string tmp = text.AppendSimpleFormat(format, seconds / Constants.
-					SECONDS_PER_CYCLE).ToString();
+				(seconds / Constants.SECONDS_PER_CYCLE).ToRyuHardString(text, 0);
+				string tmp = text.ToString();
 				text.Clear().Append(STRINGS.UI.FORMATDAY).Replace("{0:F1}", tmp);
 			} else {
 				seconds.ToRyuHardString(text, 0);
@@ -232,16 +325,36 @@ namespace PeterHan.FastTrack.UIPatches {
 		}
 
 		/// <summary>
-		/// Formats the germ quantity into a string buffer to save on allocations.
+		/// Formats heat or heat energy as a string.
 		/// </summary>
-		/// <param name="text">The location where the germs will be stored.</param>
-		/// <param name="germs">The number of germs.</param>
-		/// <param name="timeSlice">The time unit, if any.</param>
-		internal static void GetFormattedDiseaseAmount(StringBuilder text, long germs,
-				TimeSlice timeSlice = TimeSlice.None) {
-			// /cycle is broken in vanilla, clay please
-			GameUtil.ApplyTimeSlice(germs, timeSlice).ToStandardString(text);
-			text.Append(SUFFIXES.DISEASE.UNITS).AppendTimeSlice(timeSlice);
+		/// <param name="builder">The location where the heat will be stored.</param>
+		/// <param name="args">The arguments passed to the formatter.</param>
+		/// <param name="legend">The legend strings to use for text.</param>
+		private static void GetFormattedHeat(ref KleiStringBuilder builder,
+				ref ValueTuple<float, GameUtil.HeatEnergyFormatterUnit> args, string[] legend) {
+			float dtu = args.Item1;
+			bool kdtu = false;
+			if (builder.AppendIfInfinite(dtu))
+				builder.Append(legend[0]);
+			else {
+				switch (args.Item2) {
+				case GameUtil.HeatEnergyFormatterUnit.KDTU_S:
+					kdtu = true;
+					break;
+				case GameUtil.HeatEnergyFormatterUnit.Automatic:
+					kdtu = Mathf.Abs(dtu) > 1000.0f;
+					break;
+				default:
+					break;
+				}
+				if (kdtu) {
+					(dtu * 0.001f).ToRyuSoftString(ref builder, 2);
+					builder.Append(legend[1]);
+				} else {
+					dtu.ToRyuHardString(ref builder, 0);
+					builder.Append(legend[0]);
+				}
+			}
 		}
 
 		/// <summary>
@@ -325,16 +438,112 @@ namespace PeterHan.FastTrack.UIPatches {
 						suffix = SUFFIXES.MASS.POUND;
 				}
 				// Hardcodes for the most common cases in ONI
-				if (format == null || format == "{0:0.#}")
+				if (format == null || format == "0.#")
 					mass.ToRyuSoftString(text, 1);
-				else if (format == "{0:0.##}")
+				else if (format == "0.##")
 					mass.ToRyuSoftString(text, 2);
-				else if (format == "{0:0.###}")
+				else if (format == "0.###")
 					mass.ToRyuSoftString(text, 3);
 				else
 					text.AppendFormat(format, mass);
 				if (displaySuffix)
 					text.Append(suffix).AppendTimeSlice(timeSlice);
+			}
+		}
+
+		/// <summary>
+		/// Formats the mass into a string buffer to save on allocations.
+		/// </summary>
+		/// <param name="text">The location where the mass will be stored.</param>
+		/// <param name="mass">The mass in kilograms.</param>
+		/// <param name="timeSlice">The time unit, if any.</param>
+		/// <param name="massFormat">The mass units to use.</param>
+		/// <param name="displaySuffix">Whether to display the units.</param>
+		/// <param name="format">The string format to use, or null for the ONI default
+		/// (1 decimal place soft).</param>
+		private static void GetFormattedMass(ref KleiStringBuilder text, float mass,
+				TimeSlice timeSlice = TimeSlice.None, MetricMassFormat massFormat =
+				MetricMassFormat.UseThreshold, bool displaySuffix = true,
+				string format = null) {
+			if (float.IsInfinity(mass) || float.IsNaN(mass))
+				// Handle inf and NaN
+				text.Append(STRINGS.UI.CALCULATING);
+			else {
+				// Divide by cycle length if /cycle
+				LocString suffix;
+				var legend = MASS_LEGEND;
+				mass = GameUtil.ApplyTimeSlice(mass, timeSlice);
+				float absMass = Mathf.Abs(mass);
+				if (GameUtil.massUnit == GameUtil.MassUnit.Kilograms) {
+					switch (massFormat) {
+					case MetricMassFormat.UseThreshold:
+						if (absMass > 0.0f) {
+							if (absMass < 5E-06f) {
+								// ug
+								suffix = legend[4];
+								mass = Mathf.Floor(mass * 1.0E+09f);
+							} else if (absMass < 0.005f) {
+								mass *= 1000000.0f;
+								// mg
+								suffix = legend[3];
+							} else if (absMass < 5.0f) {
+								mass *= 1000.0f;
+								// g
+								suffix = legend[2];
+							} else if (absMass < 5000.0f)
+								// kg
+								suffix = legend[1];
+							else {
+								mass /= 1000.0f;
+								// t
+								suffix = legend[0];
+							}
+						} else
+							// kg
+							suffix = legend[1];
+						break;
+					case MetricMassFormat.Gram:
+						mass *= 1000f;
+						// g
+						suffix = legend[2];
+						break;
+					case MetricMassFormat.Tonne:
+						mass /= 1000f;
+						// t
+						suffix = legend[0];
+						break;
+					case MetricMassFormat.Kilogram:
+					default:
+						// kg
+						suffix = legend[1];
+						break;
+					}
+				} else {
+					mass /= 2.2f;
+					if (massFormat == MetricMassFormat.UseThreshold)
+						if (absMass < 5.0f && absMass > 0.001f) {
+							mass *= 256.0f;
+							suffix = SUFFIXES.MASS.DRACHMA;
+						} else {
+							mass *= 7000.0f;
+							suffix = SUFFIXES.MASS.GRAIN;
+						}
+					else
+						suffix = SUFFIXES.MASS.POUND;
+				}
+				// Hardcodes for the most common cases in ONI
+				if (format == null || format == "0.#")
+					mass.ToRyuSoftString(ref text, 1);
+				else if (format == "0.##")
+					mass.ToRyuSoftString(ref text, 2);
+				else if (format == "0.###")
+					mass.ToRyuSoftString(ref text, 3);
+				else
+					text.Append(mass, format, null);
+				if (displaySuffix) {
+					text.Append(suffix);
+					text.AppendTimeSlice(timeSlice);
+				}
 			}
 		}
 
@@ -450,6 +659,46 @@ namespace PeterHan.FastTrack.UIPatches {
 		}
 
 		/// <summary>
+		/// Formats the wattage as a string.
+		/// </summary>
+		/// <param name="text">The location where the wattage will be stored.</param>
+		/// <param name="watts">The raw wattage in watts.</param>
+		/// <param name="unit">The unit to use.</param>
+		/// <param name="displayUnits">Whether to display the units.</param>
+		/// <returns>The resulting wattage formatted for display.</returns>
+		internal static void GetFormattedWattage(ref KleiStringBuilder text, float watts,
+				GameUtil.WattageFormatterUnit unit = GameUtil.WattageFormatterUnit.Automatic,
+				bool displayUnits = true) {
+			var legend = WATT_LEGEND;
+			if (text.AppendIfInfinite(watts))
+				// POWER OVERWHELMING
+				text.Append(legend[0]);
+			else {
+				string unitStr;
+				switch (unit) {
+				case GameUtil.WattageFormatterUnit.Watts:
+					unitStr = legend[0];
+					break;
+				case GameUtil.WattageFormatterUnit.Kilowatts:
+					watts *= 0.001f;
+					unitStr = legend[1];
+					break;
+				case GameUtil.WattageFormatterUnit.Automatic:
+				default:
+					if (Mathf.Abs(watts) > 1000.0f) {
+						watts *= 0.001f;
+						unitStr = legend[1];
+					} else
+						unitStr = legend[0];
+					break;
+				}
+				watts.ToRyuSoftString(ref text, 2);
+				if (displayUnits)
+					text.Append(unitStr);
+			}
+		}
+
+		/// <summary>
 		/// Gets a string describing the element's difficulty to dig.
 		/// </summary>
 		/// <param name="element">The element to display.</param>
@@ -529,6 +778,17 @@ namespace PeterHan.FastTrack.UIPatches {
 				ToHexString(), OXYGEN.LEGEND3);
 			legend[3] = string.Format(fmt, BreathableValues.negativeColor.
 				ToHexString(), OXYGEN.LEGEND4);
+			// Distance legends
+			legend = DISTANCE_LEGEND;
+			// Hardcoded in original ONI source and no LocString for it :(
+			legend[0] = " cm";
+			legend[1] = SUFFIXES.DISTANCE.METER;
+			legend[2] = SUFFIXES.DISTANCE.KILOMETER;
+			// Heat legends
+			DTU_LEGEND[0] = SUFFIXES.HEAT.DTU;
+			DTU_LEGEND[1] = SUFFIXES.HEAT.KDTU;
+			DTU_S_LEGEND[0] = SUFFIXES.HEAT.DTU_S;
+			DTU_S_LEGEND[1] = SUFFIXES.HEAT.KDTU_S;
 			// Mass legends
 			legend = MASS_LEGEND;
 			legend[0] = SUFFIXES.MASS.TONNE;
@@ -568,6 +828,54 @@ namespace PeterHan.FastTrack.UIPatches {
 			PER_SECOND = SUFFIXES.PERSECOND;
 			UNIT = SUFFIXES.UNIT;
 			UNITS = SUFFIXES.UNITS;
+		}
+
+		/// <summary>
+		/// Generates the target method for the common IFormatter.AppendValue overloads when
+		/// there are multiple methods to patch.
+		/// </summary>
+		/// <param name="formatterType">The formatter type to patch.</param>
+		/// <param name="tupleTypes">The parameter types used in the ValueTuple parameter.</param>
+		/// <returns>The resulting method.</returns>
+		internal static MethodBase MakeTargetMethod(this Type formatterType,
+				params Type[] tupleTypes) {
+			Type gt;
+			int n = tupleTypes.Length;
+			switch (n) {
+			case 1:
+				gt = typeof(ValueTuple<float>);
+				break;
+			case 2:
+				gt = typeof(ValueTuple<,>).MakeGenericType(tupleTypes);
+				break;
+			case 3:
+				gt = typeof(ValueTuple<,,>).MakeGenericType(tupleTypes);
+				break;
+			case 4:
+				gt = typeof(ValueTuple<,,,>).MakeGenericType(tupleTypes);
+				break;
+			case 5:
+				gt = typeof(ValueTuple<,,,,>).MakeGenericType(tupleTypes);
+				break;
+			case 6:
+				gt = typeof(ValueTuple<,,,,,>).MakeGenericType(tupleTypes);
+				break;
+			case 7:
+				gt = typeof(ValueTuple<,,,,,,>).MakeGenericType(tupleTypes);
+				break;
+			default:
+				throw new ArgumentException("No ValueType with " + n + " arguments",
+					nameof(tupleTypes));
+			}
+			if (tupleTypes[0] != typeof(float))
+				PUtil.LogError("First argument to MakeTargetMethod should be float");
+			var result = formatterType.GetMethodSafe(nameof(StandardFloatFormatter.AppendValue),
+				false, typeof(KleiStringBuilder).MakeByRefType(),
+				gt);
+			if (result == null)
+				PUtil.LogError("No overload found on {0} with ValueTuple types: {1}".F(
+					formatterType.FullName, tupleTypes.Join(", ")));
+			return result;
 		}
 
 		/// <summary>
@@ -660,10 +968,9 @@ namespace PeterHan.FastTrack.UIPatches {
 			/// </summary>
 			[HarmonyPriority(Priority.Low)]
 			internal static bool Prefix(float value, ref string __result) {
-				var text = CACHED_BUILDER;
-				text.Clear();
-				value.ToRyuHardString(text, 1);
-				__result = text.ToString();
+				var builder = new KleiStringBuilder(stackalloc char[32]);
+				value.ToRyuHardString(ref builder, 1);
+				__result = builder.TakeContent();
 				return false;
 			}
 		}
@@ -680,10 +987,9 @@ namespace PeterHan.FastTrack.UIPatches {
 			/// </summary>
 			[HarmonyPriority(Priority.Low)]
 			internal static bool Prefix(float value, ref string __result) {
-				var text = CACHED_BUILDER;
-				text.Clear();
-				value.ToRyuHardString(text, 2);
-				__result = text.ToString();
+				var builder = new KleiStringBuilder(stackalloc char[32]);
+				value.ToRyuHardString(ref builder, 2);
+				__result = builder.TakeContent();
 				return false;
 			}
 		}
@@ -700,10 +1006,9 @@ namespace PeterHan.FastTrack.UIPatches {
 			/// </summary>
 			[HarmonyPriority(Priority.Low)]
 			internal static bool Prefix(float value, ref string __result) {
-				var text = CACHED_BUILDER;
-				text.Clear();
-				value.ToRyuHardString(text, 0);
-				__result = text.ToString();
+				var builder = new KleiStringBuilder(stackalloc char[32]);
+				value.ToRyuHardString(ref builder, 0);
+				__result = builder.TakeContent();
 				return false;
 			}
 		}

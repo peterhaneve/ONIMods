@@ -205,7 +205,7 @@ namespace PeterHan.FastTrack.UIPatches {
 						result.Add(new DescriptorWithSprite(descriptor, null));
 					}
 				} else {
-					DescriptorAllocPatches.GetAllDescriptors(prefab, false, desc);
+					GameUtil.CollectAllDescriptors(prefab, desc, false);
 					int nd = desc.Count;
 					for (int j = 0; j < nd; j++) {
 						var descriptor = desc[j];

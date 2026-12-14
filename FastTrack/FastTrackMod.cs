@@ -23,6 +23,7 @@ using PeterHan.PLib.Core;
 using PeterHan.PLib.Database;
 using PeterHan.PLib.Options;
 using PeterHan.PLib.PatchManager;
+using System;
 using System.Collections.Generic;
 
 namespace PeterHan.FastTrack {
@@ -112,8 +113,11 @@ namespace PeterHan.FastTrack {
 					typeof(FastTrackMod), nameof(FixTimeLapseDrag)));
 				PRegistry.PutData(ASDF, true);
 			}
-			if (options.FastReachability)
-				GamePatches.FastCellChangeMonitor.CreateInstance();
+			// FastCellChangeMonitor only saved time on <1% of objects tested (as only
+			// transforms with a KObject attached are now tracked which is created when any
+			// event is subscribed or KMonoBehaviour attached), and the vast majority of
+			// those have an animation or collider which adds a movement state changed listener
+			// anyways, so it cost more than it saved
 			if (options.SideScreenOpts) {
 				FastTrackCompat.CheckStatsCompat(harmony);
 				if (DlcManager.FeatureClusterSpaceEnabled())
@@ -127,8 +131,12 @@ namespace PeterHan.FastTrack {
 			}
 			if (options.ENetOpts)
 				FastTrackCompat.CheckENetCompat(harmony);
-			// Fix those world strings
-			UIPatches.FormatStringPatches.ApplyPatch(harmony);
+			try {
+				// Fix those world strings, do not crash on fail as it is cosmetic
+				UIPatches.FormatStringPatches.ApplyPatch(harmony);
+			} catch (Exception e) {
+				PUtil.LogExcWarn(e);
+			}
 			// Temperature compatibility
 			FastTrackCompat.CheckTemperatureCompat();
 		}
@@ -143,8 +151,6 @@ namespace PeterHan.FastTrack {
 			Metrics.FastTrackProfiler.End();
 #endif
 			ConduitPatches.ConduitFlowVisualizerPatches.Cleanup();
-			if (options.FastReachability)
-				GamePatches.FastCellChangeMonitor.FastInstance?.Disarm();
 			if (options.CachePaths) {
 				PathPatches.PathCacher.Cleanup();
 				PathPatches.NavGridGraphUpdater.DestroyInstance();
@@ -165,7 +171,6 @@ namespace PeterHan.FastTrack {
 				VisualPatches.TileMeshRenderer.DestroyInstance();
 			if (options.FastReachability) {
 				SensorPatches.FastGroupProber.Cleanup();
-				GamePatches.FastCellChangeMonitor.FastInstance.Cleanup();
 			}
 			if (options.MiscOpts)
 				GamePatches.GeyserConfigurator_FindType_Patch.Cleanup();

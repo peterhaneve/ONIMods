@@ -305,16 +305,11 @@ namespace PeterHan.FastTrack.UIPatches {
 		private void DetailDescriptors(CollapsibleDetailContentPanel panel) {
 			var target = lastSelection.target;
 			var modifiers = lastSelection.modifiers;
+			var descriptors = DescriptorAllocPatches.ALL_DESCRIPTORS;
 			Attributes attributes;
-			IList<Descriptor> descriptors;
-			if (FastTrackOptions.Instance.AllocOpts) {
-				// Elide a patch call on a hot path
-				descriptors = DescriptorAllocPatches.ALL_DESCRIPTORS;
-				descriptors.Clear();
-				DescriptorAllocPatches.GetAllDescriptors(target, false, descriptors);
-			} else
-				descriptors = GameUtil.GetAllDescriptors(target);
 			int n;
+			descriptors.Clear();
+			GameUtil.CollectAllDescriptors(target, descriptors, false);
 			// Some chunks can have modifiers, but no attributes?
 			if (modifiers != null && (attributes = modifiers.attributes) != null &&
 					(n = attributes.Count) > 0)

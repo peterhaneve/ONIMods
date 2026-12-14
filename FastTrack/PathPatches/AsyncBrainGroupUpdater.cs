@@ -70,7 +70,7 @@ namespace PeterHan.FastTrack.PathPatches {
 		/// <returns>The navigation cost to the destination.</returns>
 		private static int GetNavigationCost(Navigator navigator, Workable destination,
 				int cell) {
-			CellOffset[] offsets = null;
+			List<CellOffset> offsets = null;
 			var offsetTracker = destination.offsetTracker;
 			if (offsetTracker != null && (offsets = offsetTracker.offsets) == null) {
 				offsetTracker.UpdateOffsets(cell);
@@ -105,7 +105,7 @@ namespace PeterHan.FastTrack.PathPatches {
 					});
 			}
 			// Reuses Stock Bug Fix's transpile
-			sortedClearables.Sort(SortedClearable.comparer);
+			sortedClearables.Sort(SortedClearable.comparison);
 		}
 
 		/// <summary>

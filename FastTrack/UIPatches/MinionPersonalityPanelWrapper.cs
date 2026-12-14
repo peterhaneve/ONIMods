@@ -68,8 +68,7 @@ namespace PeterHan.FastTrack.UIPatches {
 		private static string GetSlotEffects(AssignableSlotInstance slotInstance) {
 			var text = CACHED_BUILDER;
 			var desc = ListPool<Descriptor, MinionPersonalityPanelWrapper>.Allocate();
-			DescriptorAllocPatches.GetAllDescriptors(slotInstance.assignable.gameObject, false,
-				desc);
+			GameUtil.CollectAllDescriptors(slotInstance.assignable.gameObject, desc, false);
 			var effects = DescriptorAllocPatches.GetGameObjectEffects(desc, true);
 			int n = effects.Count;
 			if (n > 0) {
@@ -224,7 +223,7 @@ namespace PeterHan.FastTrack.UIPatches {
 			// Age / arrival time
 			text.Clear().Append(DUPLICANTS.ARRIVALTIME);
 			FormatStringPatches.GetFormattedCycles(text, (GameClock.Instance.GetCycle() -
-				id.arrivalTime) * Constants.SECONDS_PER_CYCLE, "F0", true);
+				id.arrivalTime) * Constants.SECONDS_PER_CYCLE, true);
 			panel.SetLabel("age", text.ToString(), string.Format(DUPLICANTS.
 				ARRIVALTIME_TOOLTIP, id.arrivalTime + 1.0f, id.name));
 			// Gender

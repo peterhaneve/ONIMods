@@ -467,9 +467,55 @@ namespace Ryu {
 		}
 
 		/// <summary>
+		/// Adds thousands separators to the fixed point number. It uses separators per
+		/// hardcoded 3 digits because accessing NumberGroupSizes clones it (!)
+		/// 
+		/// Must be invoked before the decimal point is added.
+		/// </summary>
+		internal static void AddThousands(ref KleiStringBuilder result, int start,
+				NumberFormatInfo info) {
+			const int GROUP_SIZE = 3;
+			string ts = info.NumberGroupSeparator;
+			int len = result.Length, i, perSep = ts.Length, needed, j;
+			// Negative sign (if any) is not counted in the mantissa length
+			needed = len - start;
+			if (result[start] == info.NegativeSign[0])
+				needed--;
+			needed = (needed - 1) / GROUP_SIZE * perSep;
+			if (needed > 0) {
+				// Allocate more space, and then move-up
+				j = len + needed;
+				result.EnsureCapacity(needed);
+				result.written = j;
+				needed = 0;
+				i = len - 1;
+				while (i >= start && i < --j) {
+					result.buffer[j] = result.buffer[i--];
+					// If GROUP_SIZE characters have been moved, insert a sep
+					needed++;
+					if (needed == GROUP_SIZE) {
+						j -= perSep;
+						for (int k = 0; k < perSep; k++)
+							result.buffer[j + k] = ts[k];
+						needed = 0;
+					}
+				}
+			}
+		}
+
+		/// <summary>
 		/// Appends zeroes to the number.
 		/// </summary>
 		internal static void Append0(StringBuilder result, int digits) {
+			for (int i = digits; i > 0; i--)
+				result.Append(ZERO);
+		}
+		
+		/// <summary>
+		/// Appends zeroes to the number.
+		/// </summary>
+		internal static void Append0(ref KleiStringBuilder result, int digits) {
+			result.EnsureCapacity(digits);
 			for (int i = digits; i > 0; i--)
 				result.Append(ZERO);
 		}
@@ -494,6 +540,28 @@ namespace Ryu {
 				result[index] = digits.DigitToChar();
 			}
 		}
+		
+		/// <summary>
+		/// Convert `digits` to decimal and append the last 9 decimal digits to result.
+		/// If `digits` contains additional digits, then those are silently ignored.
+		/// </summary>
+		internal static void Append9Digits(ref KleiStringBuilder result, uint digits) {
+			if (digits == 0U)
+				Append0(ref result, 9);
+			else {
+				int index = result.Length + 8;
+				result.EnsureCapacity(9);
+				result.written = index + 1;
+				for (int i = 0; i < 2; i++) {
+					uint d10000 = digits / 10000U, c0 = digits - 10000 * d10000;
+					uint c1 = c0 / 100U;
+					digits = d10000;
+					index = result.WriteDigits(index, c0 - 100U * c1);
+					index = result.WriteDigits(index, c1);
+				}
+				result.buffer[index] = digits.DigitToChar();
+			}
+		}
 
 		/// <summary>
 		/// Convert `digits` to decimal and write the last `count` decimal digits to result.
@@ -510,6 +578,25 @@ namespace Ryu {
 			// Generate the last digit if count is odd
 			if (i < count)
 				result[index--] = (digits % 10U).DigitToChar();
+			return index;
+		}
+		
+		/// <summary>
+		/// Convert `digits` to decimal and write the last `count` decimal digits to result.
+		/// If `digits` contains additional digits, then those are silently ignored.
+		/// </summary>
+		internal static int AppendCDigits(ref KleiStringBuilder result, uint digits, int count) {
+			int i = 0, index = result.Length + count - 1;
+			result.EnsureCapacity(count);
+			result.written = index + 1;
+			for (; i < count - 1; i += 2) {
+				uint d100 = digits / 100U, c = digits - 100U * d100;
+				digits = d100;
+				index = result.WriteDigits(index, c);
+			}
+			// Generate the last digit if count is odd
+			if (i < count)
+				result.buffer[index--] = (digits % 10U).DigitToChar();
 			return index;
 		}
 
@@ -539,6 +626,34 @@ namespace Ryu {
 			} else
 				result.Append(digits.DigitToChar());
 		}
+		
+		/// <summary>
+		/// Convert `digits` to a sequence of decimal digits. Print the first digit, followed
+		/// by a decimal separator followed by the remaining digits. The caller has to
+		/// guarantee that:
+		///   10^(olength-1) <= digits < 10^olength
+		/// e.g., by passing `olength` as `decimalLength9(digits)`
+		/// </summary>
+		internal static void AppendDDigits(ref KleiStringBuilder result, uint digits, int count,
+				bool printDecimalPoint, NumberFormatInfo info) {
+			if (printDecimalPoint) {
+				char dp = info.NumberDecimalSeparator[0];
+				int index = result.Length + count - 1;
+				result.EnsureCapacity(count);
+				result.written = index + 1;
+				index = PrintGroups42(ref result, ref digits, index);
+				if (digits >= 10U) {
+					string tbl = RyuTables.DIGIT_TABLE[digits];
+					result.buffer[index--] = tbl[1];
+					result.buffer[index--] = dp;
+					result.buffer[index--] = tbl[0];
+				} else {
+					result.buffer[index--] = dp;
+					result.buffer[index--] = digits.DigitToChar();
+				}
+			} else
+				result.Append(digits.DigitToChar());
+		}
 
 		/// <summary>
 		/// Convert `digits` to a sequence of decimal digits. Appends the digits to the result.
@@ -556,6 +671,24 @@ namespace Ryu {
 				result[index--] = digits.DigitToChar();
 			return index;
 		}
+		
+		/// <summary>
+		/// Convert `digits` to a sequence of decimal digits. Appends the digits to the result.
+		/// The caller has to guarantee that:
+		///   10^(olength-1) <= digits < 10^olength
+		/// e.g., by passing `olength` as `decimalLength9(digits)`
+		/// </summary>
+		internal static int AppendNDigits(ref KleiStringBuilder result, int count, uint digits) {
+			int index = result.Length + count - 1;
+			result.EnsureCapacity(count);
+			result.written = index + 1;
+			index = PrintGroups42(ref result, ref digits, index);
+			if (digits >= 10U)
+				index = result.WriteDigits(index, digits);
+			else
+				result.buffer[index--] = digits.DigitToChar();
+			return index;
+		}
 
 		/// <summary>
 		/// Appends the exponent for exponential and roundtrip notation.
@@ -568,6 +701,39 @@ namespace Ryu {
 				throw new ArgumentOutOfRangeException(nameof(exponent), exponent,
 					"4 digit exponent limit");
 #endif
+			result.Append('E');
+			if (exponent < 0) {
+				result.Append(info.NegativeSign);
+				exponent = -exponent;
+			} else if (compat || (options & RyuFormatOptions.ExponentialMode) != 0)
+				result.Append(info.PositiveSign);
+
+			if (exponent >= 100) {
+				int e100 = exponent / 100;
+				if (e100 >= 10)
+					result.Append(RyuTables.DIGIT_TABLE[e100]);
+				else
+					result.Append(e100.DigitToChar());
+				result.Append(RyuTables.DIGIT_TABLE[exponent - 100 * e100]);
+			} else {
+				if (compat)
+					result.Append(ZERO);
+				if (exponent >= 10)
+					result.Append(RyuTables.DIGIT_TABLE[exponent]);
+				else {
+					if (compat)
+						result.Append(ZERO);
+					result.Append(exponent.DigitToChar());
+				}
+			}
+		}
+		
+		/// <summary>
+		/// Appends the exponent for exponential and roundtrip notation.
+		/// </summary>
+		internal static void AppendExponent(ref KleiStringBuilder result, int exponent,
+				RyuFormatOptions options, NumberFormatInfo info) {
+			bool compat = (options & RyuFormatOptions.CompatibleExponent) != 0;
 			result.Append('E');
 			if (exponent < 0) {
 				result.Append(info.NegativeSign);
@@ -613,6 +779,18 @@ namespace Ryu {
 				result.Append(sign ? info.NegativeInfinitySymbol : info.
 					PositiveInfinitySymbol);
 		}
+		
+		/// <summary>
+		/// Generates special strings for infinity and NaN.
+		/// </summary>
+		internal static void GenerateSpecial(ref KleiStringBuilder result, bool sign,
+				bool mantissa, NumberFormatInfo info) {
+			if (mantissa)
+				result.Append(info.NaNSymbol);
+			else
+				result.Append(sign ? info.NegativeInfinitySymbol : info.
+					PositiveInfinitySymbol);
+		}
 
 		/// <summary>
 		/// Generates the output for positive (and negative) zero.
@@ -649,6 +827,42 @@ namespace Ryu {
 				}
 			}
 		}
+		
+		/// <summary>
+		/// Generates the output for positive (and negative) zero.
+		/// </summary>
+		internal static void GenerateZero(ref KleiStringBuilder result, bool sign,
+				int precision, RyuFormatOptions options, NumberFormatInfo info) {
+			bool compat = (options & RyuFormatOptions.CompatibleExponent) != 0, hard =
+				precision > 0 && (options & RyuFormatOptions.SoftPrecision) == 0;
+			if ((options & RyuFormatOptions.RoundtripMode) != 0) {
+				// Roundtrip mode just needs +0 or -0
+				if (sign)
+					result.Append("-");
+				if (compat)
+					result.Append("0E+000");
+				else
+					result.Append("0E0");
+			} else if ((options & RyuFormatOptions.ExponentialMode) != 0) {
+				// Exponential mode
+				result.Append(ZERO);
+				if (hard) {
+					result.Append(info.NumberDecimalSeparator);
+					Append0(ref result, precision);
+				}
+				if (compat)
+					result.Append("E+000");
+				else
+					result.Append("E0");
+			} else {
+				// Fixed mode
+				result.Append(ZERO);
+				if (hard) {
+					result.Append(info.NumberDecimalSeparator);
+					Append0(ref result, precision);
+				}
+			}
+		}
 
 		internal static NumberFormatInfo GetFormatInfo(IFormatProvider provider) {
 			NumberFormatInfo result;
@@ -676,6 +890,29 @@ namespace Ryu {
 			if (output >= 100U) {
 				uint o100 = output / 100U;
 				index = WriteDigits(result, index, output - 100U * o100);
+				output = o100;
+			}
+			digits = output;
+			return index;
+		}
+		
+		/// <summary>
+		/// Prints groups of four digits to the output buffer building backwards.
+		/// </summary>
+		internal static int PrintGroups42(ref KleiStringBuilder result, ref uint digits,
+				int index) {
+			uint output = digits;
+			// Groups of 4
+			while (output >= 10000U) {
+				uint o10000 = output / 10000U, c0 = output - 10000U * o10000, c1 = c0 / 100U;
+				output = o10000;
+				index = WriteDigits(ref result, index, c0 - 100U * c1);
+				index = WriteDigits(ref result, index, c1);
+			}
+			// Group of 2
+			if (output >= 100U) {
+				uint o100 = output / 100U;
+				index = WriteDigits(ref result, index, output - 100U * o100);
 				output = o100;
 			}
 			digits = output;
@@ -717,6 +954,42 @@ namespace Ryu {
 			decimalIndex = dIndex;
 			return roundedUnits;
 		}
+		
+		/// <summary>
+		/// Rounds the result up if necessary. Returns true if the number was rounded up one
+		/// whole unit, or false otherwise.
+		/// </summary>
+		internal static bool RoundResult(ref KleiStringBuilder result, int start,
+				int roundFlag, out int decimalIndex, NumberFormatInfo info) {
+			// '.' cannot be located at index 0
+			int index = result.Length, dIndex = 0;
+			bool roundedUnits = false;
+			char c, dp = info.NumberDecimalSeparator[0];
+			while (true) {
+				if (--index < start) {
+					roundedUnits = true;
+					break;
+				}
+				c = result[index];
+				if (c == dp)
+					dIndex = index;
+				else if (c < '0' || c > '9') {
+					roundedUnits = true;
+					break;
+				} else if (c == '9') {
+					result.buffer[index] = ZERO;
+					roundFlag = 1;
+				} else {
+					if (roundFlag != 2 || c % 2 != 0)
+						result.buffer[index] = ++c;
+					break;
+				}
+			}
+			if (roundedUnits)
+				result.buffer[index + 1] = '1';
+			decimalIndex = dIndex;
+			return roundedUnits;
+		}
 
 		/// <summary>
 		/// Trims off all the trailing zeroes after the decimal. Used to implement soft
@@ -737,6 +1010,26 @@ namespace Ryu {
 			if (index != start)
 				result.Length = index + 1;
 		}
+		
+		/// <summary>
+		/// Trims off all the trailing zeroes after the decimal. Used to implement soft
+		/// precision (like the custom # specifier).
+		/// </summary>
+		internal static void SoftenResult(ref KleiStringBuilder result, NumberFormatInfo info) {
+			int start = result.Length - 1, index = start;
+			char dp = info.NumberDecimalSeparator[0];
+			while (index > 0) {
+				char c = result[index];
+				if (c == dp) {
+					index--;
+					break;
+				} else if (c != ZERO)
+					break;
+				index--;
+			}
+			if (index != start)
+				result.written = index + 1;
+		}
 
 		/// <summary>
 		/// Writes two digits from 00-99 to the string building backwards.
@@ -745,6 +1038,17 @@ namespace Ryu {
 			string tbl = RyuTables.DIGIT_TABLE[entry];
 			builder[index--] = tbl[1];
 			builder[index--] = tbl[0];
+			return index;
+		}
+		
+		/// <summary>
+		/// Writes two digits from 00-99 to the string building backwards.
+		/// </summary>
+		internal static int WriteDigits(this ref KleiStringBuilder builder, int index,
+				uint entry) {
+			string tbl = RyuTables.DIGIT_TABLE[entry];
+			builder.buffer[index--] = tbl[1];
+			builder.buffer[index--] = tbl[0];
 			return index;
 		}
 		#endregion

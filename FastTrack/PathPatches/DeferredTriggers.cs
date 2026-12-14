@@ -283,7 +283,7 @@ namespace PeterHan.FastTrack.PathPatches {
 		/// </summary>
 		[HarmonyPriority(Priority.Low)]
 		internal static bool Prefix(OffsetTracker __instance, int current_cell,
-				ref CellOffset[] __result) {
+				ref IReadOnlyList<CellOffset> __result) {
 			var offsets = __instance.offsets;
 			int lastCell = __instance.previousCell;
 			if (current_cell != lastCell) {
@@ -294,10 +294,11 @@ namespace PeterHan.FastTrack.PathPatches {
 					__instance.previousCell = lastCell = current_cell;
 				}
 			}
-			if (offsets == null)
+			if (offsets == null || !__instance.offsetsValid)
 				lock (__instance) {
 					__instance.UpdateOffsets(lastCell);
 					offsets = __instance.offsets;
+					__instance.offsetsValid = true;
 				}
 			__result = offsets;
 			return false;
