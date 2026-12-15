@@ -282,10 +282,9 @@ namespace PeterHan.FastTrack {
 			yield return typeof(AnimEventManager).GetMethodSafe(nameof(AnimEventManager.
 				StopEvents), false, PPatchTools.AnyArguments);
 			yield return typeof(AudioMixer).GetMethodSafe(nameof(AudioMixer.
-				SetSnapshotParameter), false, typeof(string), typeof(string), typeof(float),
-				typeof(bool));
+				SetSnapshotParameter), false, typeof(FMOD.GUID), typeof(string), typeof(float));
 			yield return typeof(AudioMixer).GetMethodSafe(nameof(AudioMixer.
-				StopAll), false, typeof(FMOD.Studio.STOP_MODE));
+				StopAll), false, PPatchTools.AnyArguments);
 			yield return typeof(ConduitFlowVisualizer).GetMethodSafe(nameof(
 				ConduitFlowVisualizer.AddAudioSource), false, PPatchTools.AnyArguments);
 			yield return typeof(ConduitFlowVisualizer).GetMethodSafe(nameof(
@@ -351,7 +350,7 @@ namespace PeterHan.FastTrack {
 		
 		internal static IEnumerable<MethodBase> TargetMethods() {
 			yield return typeof(AudioMixer).GetMethodSafe(nameof(AudioMixer.Start), false,
-				typeof(string));
+				PPatchTools.AnyArguments);
 			yield return typeof(KFMOD).GetMethodSafe(nameof(KFMOD.BeginOneShot), true,
 				typeof(FMODUnity.EventReference), typeof(UnityEngine.Vector3), typeof(float));
 			yield return typeof(KFMOD).GetMethodSafe(nameof(KFMOD.CreateInstance), true,

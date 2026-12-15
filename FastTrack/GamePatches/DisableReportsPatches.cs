@@ -34,4 +34,38 @@ namespace PeterHan.FastTrack.GamePatches {
 			return false;
 		}
 	}
+
+	/// <summary>
+	/// Applied to ReportManager to prevent any values from being reported if reports are off.
+	/// </summary>
+	[HarmonyPatch(typeof(ReportManager), nameof(ReportManager.
+		ReportValueWithGameObjectContext))]
+	public static class ReportManager_ReportValueWithGameObjectContext_Patch {
+		internal static bool Prepare() => FastTrackOptions.Instance.NoReports;
+
+		/// <summary>
+		/// Applied before ReportValueWithGameObjectContext runs.
+		/// </summary>
+		[HarmonyPriority(Priority.Low)]
+		internal static bool Prefix() {
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Applied to ReportManager to prevent any values from being reported if reports are off.
+	/// </summary>
+	[HarmonyPatch(typeof(ReportManager), nameof(ReportManager.
+		ReportValueWithPrefabInstanceContext))]
+	public static class ReportManager_ReportValueWithPrefabInstanceContext_Patch {
+		internal static bool Prepare() => FastTrackOptions.Instance.NoReports;
+
+		/// <summary>
+		/// Applied before ReportValueWithPrefabInstanceContext runs.
+		/// </summary>
+		[HarmonyPriority(Priority.Low)]
+		internal static bool Prefix() {
+			return false;
+		}
+	}
 }

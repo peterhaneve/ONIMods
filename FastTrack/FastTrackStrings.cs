@@ -76,7 +76,6 @@ namespace PeterHan.FastTrack {
 					public static LocString FASTUPDATEPICKUPS = "Optimize Debris Collection";
 					public static LocString PICKUPOPTS = "Reduce Debris Checks";
 					public static LocString SIDESCREENOPTS = "Side Screens";
-					public static LocString MINIMALKCV = "Vector Minimization";
 
 					public static LocString REDUCESOUNDUPDATES = "Batch Sounds";
 					public static LocString DISABLESOUND = "Disable <color=#FF0000>ALL</color> Sounds";
@@ -179,7 +178,6 @@ namespace PeterHan.FastTrack {
 					public static LocString FASTUPDATEPICKUPS = "Speed up inefficient and memory-intensive checks for items.\n<i>Not compatible with mods: Efficient Supply</i>" + PERF_LOW;
 					public static LocString PICKUPOPTS = "Dramatically speed up scanning for items to store or supply." + PERF_MEDIUM;
 					public static LocString SIDESCREENOPTS = "Optimizes the informational side screens." + PERF_MEDIUM;
-					public static LocString MINIMALKCV = "Reduces memory allocations in most game-wide lists of items." + PERF_LOW;
 
 					public static LocString REDUCESOUNDUPDATES = "Reduces the frequency of sound location updates." + PERF_LOW;
 					public static LocString DISABLESOUND = "Completely disables <color=#FF0000>all</color> sound playback." + PERF_LOW;

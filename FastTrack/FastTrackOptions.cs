@@ -187,10 +187,6 @@ namespace PeterHan.FastTrack {
 		[JsonProperty]
 		public bool SideScreenOpts { get; set; }
 
-		[Option("STRINGS.UI.FRONTEND.FASTTRACK.MINIMALKCV", "STRINGS.UI.TOOLTIPS.FASTTRACK.MINIMALKCV", "STRINGS.UI.FRONTEND.FASTTRACK.CATEGORY_ITEMS")]
-		[JsonProperty]
-		public bool MinimalKCV { get; set; }
-
 		[Option("STRINGS.UI.FRONTEND.FASTTRACK.REDUCESOUNDUPDATES", "STRINGS.UI.TOOLTIPS.FASTTRACK.REDUCESOUNDUPDATES", "STRINGS.UI.FRONTEND.FASTTRACK.CATEGORY_SOUND")]
 		[JsonProperty]
 		public bool ReduceSoundUpdates { get; set; }
@@ -289,7 +285,6 @@ namespace PeterHan.FastTrack {
 			LogicUpdates = true;
 			MeshRendererOptions = MeshRendererSettings.All;
 			Metrics = false;
-			MinimalKCV = false;
 			MiscOpts = true;
 			ModLoadOpts = false;
 			NoBounce = true;

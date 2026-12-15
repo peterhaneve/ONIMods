@@ -217,11 +217,6 @@ msgctxt "PeterHan.FastTrack.FastTrackStrings.UI.FRONTEND.FASTTRACK.METRICS"
 msgid "Log Debug Metrics"
 msgstr "记录调试指标（不懂别开）"
 
-#. PeterHan.FastTrack.FastTrackStrings.UI.FRONTEND.FASTTRACK.MINIMALKCV
-msgctxt "PeterHan.FastTrack.FastTrackStrings.UI.FRONTEND.FASTTRACK.MINIMALKCV"
-msgid "Vector Minimization"
-msgstr "向量最小化"
-
 #. PeterHan.FastTrack.FastTrackStrings.UI.FRONTEND.FASTTRACK.MISCOPTS
 msgctxt "PeterHan.FastTrack.FastTrackStrings.UI.FRONTEND.FASTTRACK.MISCOPTS"
 msgid "Other UI Optimizations"
@@ -740,17 +735,6 @@ msgstr ""
 "将额外的调试信息记录到游戏日志中。\n"
 "\n"
 "<b>仅在开发者指示时使用此选项。</b>"
-
-#. PeterHan.FastTrack.FastTrackStrings.UI.TOOLTIPS.FASTTRACK.MINIMALKCV
-msgctxt "PeterHan.FastTrack.FastTrackStrings.UI.TOOLTIPS.FASTTRACK.MINIMALKCV"
-msgid ""
-"Reduces memory allocations in most game-wide lists of items.\n"
-"\n"
-"<b>Performance Impact: <color=#00CC00>Low</color></b>"
-msgstr ""
-"减少游戏中大部分物品列表的内存分配。\n"
-"\n"
-"<b>性能影响：<color=#00CC00>低</color></b>"
 
 #. PeterHan.FastTrack.FastTrackStrings.UI.TOOLTIPS.FASTTRACK.MISCOPTS
 msgctxt "PeterHan.FastTrack.FastTrackStrings.UI.TOOLTIPS.FASTTRACK.MISCOPTS"
