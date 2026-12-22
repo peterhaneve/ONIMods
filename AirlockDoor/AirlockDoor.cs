@@ -409,6 +409,10 @@ namespace PeterHan.AirlockDoor {
 			selectable.SetStatusItem(Db.Get().StatusItemCategories.OperatingEnergy,
 				storedCharge, this);
 			UpdateMeter();
+			// Set foreground door panels to be waterproof
+			foreach (var kbac in gameObject.GetComponentsInChildrenOnly<KBatchedAnimController>())
+				if (kbac.name.Contains("_fg"))
+					kbac.SetBlendValue(KBatchedAnimInstanceData.BlendActiveOptions.WaterProof, true);
 		}
 
 		/// <summary>
