@@ -54,6 +54,15 @@ namespace PeterHan.AirlockDoor {
 		private static readonly object INIT_LOCK = new object();
 
 		/// <summary>
+		/// A static delegate for the new Klei event system that saves allocations for
+		/// closures at runtime.
+		/// </summary>
+		private static readonly Action<object, object> ON_LOGIC_CHANGED = (target, param) => {
+			if (target is AirlockDoor door && param is LogicValueChanged data)
+				door.OnLogicValueChanged(data);
+		};
+
+		/// <summary>
 		/// The port ID of the automation input port.
 		/// </summary>
 		internal static readonly HashedString OPEN_CLOSE_PORT_ID = "DoorOpenClose";
@@ -209,6 +218,8 @@ namespace PeterHan.AirlockDoor {
 		[SerializeField]
 		private bool locked;
 
+		private int logicEventHash;
+
 		/// <summary>
 		/// The energy meter.
 		/// </summary>
@@ -351,12 +362,11 @@ namespace PeterHan.AirlockDoor {
 				Grid.CritterImpassable[cell] = false;
 				Pathfinding.Instance.AddDirtyNavGridCell(cell);
 			}
-			Unsubscribe((int)GameHashes.LogicEvent, OnLogicValueChanged);
+			Unsubscribe(ref logicEventHash);
 			base.OnCleanUp();
 		}
 
-		private void OnLogicValueChanged(object data) {
-			var logicValueChanged = (LogicValueChanged)data;
+		private void OnLogicValueChanged(LogicValueChanged logicValueChanged) {
 			if (logicValueChanged.portID == OPEN_CLOSE_PORT_ID) {
 				int newValue = logicValueChanged.newValue;
 				if (changeStateChore != null) {
@@ -373,7 +383,7 @@ namespace PeterHan.AirlockDoor {
 			var structureTemperatures = GameComps.StructureTemperatures;
 			var handle = structureTemperatures.GetHandle(gameObject);
 			structureTemperatures.Bypass(handle);
-			Subscribe((int)GameHashes.LogicEvent, OnLogicValueChanged);
+			logicEventHash = Subscribe((int)GameHashes.LogicEvent, ON_LOGIC_CHANGED, this);
 			// Handle transitions
 			EnterLeft = new SideReferenceCounter(this, smi.sm.waitEnterLeft);
 			EnterRight = new SideReferenceCounter(this, smi.sm.waitEnterRight);
@@ -396,6 +406,9 @@ namespace PeterHan.AirlockDoor {
 			if (TryGetComponent(out KAnimControllerBase kac))
 				// Stock mechanized airlocks are 5.0f powered
 				kac.PlaySpeedMultiplier = 4.0f;
+			// Avoid liquid shader overlapping the door
+			foreach (var kbac in GetComponentsInChildren<KBatchedAnimController>())
+				kbac.SetBlendValue(KBatchedAnimInstanceData.BlendActiveOptions.WaterProof, true);
 			// Layer is ignored if you use infront
 			meter = new MeterController(kac, "meter_target", "meter", Meter.Offset.
 				Infront, Grid.SceneLayer.NoLayer);
